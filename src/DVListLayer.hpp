@@ -1,0 +1,74 @@
+#pragma once
+
+#include <Geode/Geode.hpp>
+#include <Geode/binding/CustomListView.hpp>
+#include <Geode/binding/GameLevelManager.hpp>
+#include <Geode/binding/GJListLayer.hpp>
+#include <Geode/binding/GJSearchObject.hpp>
+#include <Geode/binding/LoadingCircle.hpp>
+#include <Geode/binding/SetIDPopup.hpp>
+#include <Geode/utils/web.hpp>
+
+using namespace geode::prelude;
+
+// Global URL for the mod
+static constexpr auto BASE_URL = "https://dvsleerstvo.ru";
+
+struct DVSListLevel {
+    int id;
+    int levelID;
+    std::string name;
+    int placement;
+
+    bool contains(std::string query) const {
+        auto lowerName = string::toLower(this->name);
+        auto lowerQuery = string::toLower(query);
+
+        if (lowerName.find(lowerQuery) != std::string::npos) return true;
+        else if (std::to_string(this->levelID) == query) return true;
+        else return false;
+    }
+};
+
+class DVSListLayer : public cocos2d::CCLayer, SetIDPopupDelegate, LevelManagerDelegate {
+public:
+    static DVSListLayer* create();
+    static cocos2d::CCScene* scene();
+
+    void loadList();
+    void keyDown(cocos2d::enumKeyCodes, double d) override;
+    void keyBackClicked() override;
+
+    ~DVSListLayer() override;
+
+protected:
+    TaskHolder<web::WebResponse> m_listener;
+    GJListLayer* m_levelList;
+    cocos2d::CCMenu* m_searchBarMenu;
+    geode::TextInput* m_searchBar;
+    cocos2d::CCLabelBMFont* m_levelsCountLabel;
+    cocos2d::CCLabelBMFont* m_pageLabel;
+    CCMenuItemSpriteExtra* m_pageButton;
+    CCMenuItemSpriteExtra* m_backButton;
+    CCMenuItemSpriteExtra* m_leftButton;
+    CCMenuItemSpriteExtra* m_rightButton;
+    LoadingCircle* m_loadingCircle;
+
+    size_t m_page = 0;
+    size_t m_lvlsPerPage = 10;
+    std::string m_query;
+    std::vector<int> m_searchResults;
+    std::vector<DVSListLevel> m_levelsCache;
+
+    bool init();
+    void failure(int code);
+    void populateList(const std::string& query);
+    void search();
+    void page(size_t page);
+    void setupPageInfo(gd::string, const char*) override;
+    void showLoading();
+
+    void loadLevelsFinished(cocos2d::CCArray* levels, const char* key, int) override;
+    virtual void loadLevelsFailed(char const* key) override;
+    void setIDPopupClosed(SetIDPopup*, int) override;
+};

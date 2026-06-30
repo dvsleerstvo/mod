@@ -1,0 +1,32 @@
+{
+	"geode": "5.7.1",
+	"gd": {
+		"win": "2.2081",
+		"android": "2.2081",
+		"mac": "2.2081",
+		"ios": "2.2081"
+	},
+	"id": "dovi.dvsleerstvo",
+	"name": "DV INTEGRATED LIST",
+	"version": "v1.0.0",
+	"developer": "Dovi",
+	"description": "",
+	"settings": {
+	},
+	"dependencies": {
+		"geode.node-ids": ">=v1.20.0"
+	},
+	"resources": {
+		"sprites": [
+			"resources/*.png",
+			"resources/Flag_of_Khabarovsk_Krai.png"
+		],
+		"file": [
+			"resources/*.png"
+		]
+	},
+	"links": {
+		"homepage": "https://dvsleerstvo.ru/"
+	},
+	"tags": ["interface"]
+}
