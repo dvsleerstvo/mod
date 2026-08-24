@@ -118,7 +118,7 @@ bool DVSListLayer::init() {
 }
 
 void DVSListLayer::loadList() {
-    std::string url = "https://dvsleerstvo.ru/api/levels/";
+    std::string url = fmt::format("{}/api/levels/", BASE_URL);
 
     auto req = web::WebRequest();
     m_listener.spawn(req.get(url), [this](web::WebResponse value) {
@@ -219,7 +219,7 @@ void DVSListLayer::loadLevelsFinished(CCArray* levels, const char*, int) {
 }
 
 void DVSListLayer::loadLevelsFailed(char const* key) {
-    FLAlertLayer::create("Ошибка загрузки", "Не удалось загрузить уровни с серверов Geometry Dash.", "ОК")->show();
+    FLAlertLayer::create("Loading Error", "Could not load levels from Geometry Dash servers.", "OK")->show();
     m_loadingCircle->setVisible(false);
 }
 
@@ -249,9 +249,9 @@ void DVSListLayer::showLoading() {
 
 void DVSListLayer::failure(int code) {
     FLAlertLayer::create(
-        fmt::format("Ошибка API ({})", code).c_str(),
-        "Не удалось подключиться к сайту ДВ Слеерство.",
-        "ОК"
+        fmt::format("API Error ({})", code).c_str(),
+        "Could not connect to DV Demonlist.",
+        "OK"
     )->show();
     m_loadingCircle->setVisible(false);
 }

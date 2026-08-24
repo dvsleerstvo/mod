@@ -16,7 +16,7 @@ public:
     void keyBackClicked() override;
 
 protected:
-    bool init();
+    bool init() override;
     void loadPlayers();
     void createPlayerCell(const std::string& name, int rank, double score, bool isOnline, const std::string& activity, int accountID, const std::string& lastActive);
 

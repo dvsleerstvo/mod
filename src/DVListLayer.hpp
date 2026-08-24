@@ -12,7 +12,29 @@
 using namespace geode::prelude;
 
 // Global URL for the mod
-static constexpr auto BASE_URL = "https://dvsleerstvo.ru";
+static constexpr auto BASE_URL = "http://127.0.0.1";
+
+inline bool hasCyrillic(const std::string& str) {
+    for (unsigned char c : str) {
+        if (c >= 0xD0 && c <= 0xDF) return true;
+    }
+    return false;
+}
+
+inline std::string getRegionFlagSprite(const std::string& regionCode) {
+    if (regionCode == "PK") return "Flag_of_Primorsky_Krai.png"_spr;
+    if (regionCode == "KHK") return "Flag_of_Khabarovsk_Krai.png"_spr;
+    if (regionCode == "AO") return "Flag_of_Amur_Oblast.png"_spr;
+    if (regionCode == "KK") return "Flag_of_Kamchatka_Krai.png"_spr;
+    if (regionCode == "SO") return "Flag_of_Sakhalin_Oblast.png"_spr;
+    if (regionCode == "MO") return "Flag_of_Magadan_Oblast.png"_spr;
+    if (regionCode == "RB") return "Flag_of_Buryatia.png"_spr;
+    if (regionCode == "ZK") return "Flag_of_Zabaykalsky_Krai.png"_spr;
+    if (regionCode == "JAO") return "Flag_of_the_Jewish_Autonomous_Oblast.png"_spr;
+    if (regionCode == "CHAO") return "Flag_of_Chukotka.png"_spr;
+    if (regionCode == "RSYA") return "Flag_of_Sakha.png"_spr;
+    return "";
+}
 
 struct DVSListLevel {
     int id;
@@ -60,7 +82,7 @@ protected:
     std::vector<int> m_searchResults;
     std::vector<DVSListLevel> m_levelsCache;
 
-    bool init();
+    bool init() override;
     void failure(int code);
     void populateList(const std::string& query);
     void search();

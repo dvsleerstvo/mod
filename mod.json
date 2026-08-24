@@ -8,7 +8,7 @@
 	},
 	"id": "dovi.dvsleerstvo",
 	"name": "DV INTEGRATED LIST",
-	"version": "v1.0.0",
+	"version": "v2.0.0",
 	"developer": "Dovi",
 	"description": "",
 	"settings": {
@@ -18,10 +18,10 @@
 	},
 	"resources": {
 		"sprites": [
-			"resources/*.png",
-			"resources/Flag_of_Khabarovsk_Krai.png"
+			"resources/*.png"
 		],
-		"file": [
+		"files": [
+			"resources/*.fnt",
 			"resources/*.png"
 		]
 	},

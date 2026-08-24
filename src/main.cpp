@@ -1,13 +1,11 @@
 #include "DVListLayer.hpp"
+#include "DVSLevelPopup.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/modify/LevelSearchLayer.hpp>
 
 using namespace geode::prelude;
 
-// ==========================================
-// Rank Indicator (Level Info Layer)
-// ==========================================
 class $modify(MyLevelInfoLayer, LevelInfoLayer) {
   struct Fields {
     TaskHolder<web::WebResponse> m_listener;
@@ -111,17 +109,12 @@ class $modify(MyLevelInfoLayer, LevelInfoLayer) {
   }
 
   void onDVlistClick(CCObject *sender) {
-    if (m_fields->m_realDbPlace > 0) {
-      std::string levelUrl =
-          fmt::format("{}/level/{}/pc", BASE_URL, m_fields->m_gdLevelId);
-      web::openLinkInBrowser(levelUrl);
+    if (m_fields->m_gdLevelId > 0) {
+      DVSLevelPopup::create(m_fields->m_gdLevelId)->show();
     }
   }
 };
 
-// ==========================================
-// Global List Button (Search Layer)
-// ==========================================
 class $modify(MyLevelSearchLayer, LevelSearchLayer) {
   bool init(int type) {
     if (!LevelSearchLayer::init(type))

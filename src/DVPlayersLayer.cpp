@@ -162,7 +162,7 @@ void DVSPlayersLayer::createPlayerCell(const std::string& name, int rank, double
     rankLbl->setScale(0.6f);
     btn->addChild(rankLbl);
 
-    auto nameLbl = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
+    auto nameLbl = CCLabelBMFont::create(name.c_str(), hasCyrillic(name) ? "bigFont-ru.fnt"_spr : "bigFont.fnt");
     nameLbl->setPosition({45.f, 25.f});
     nameLbl->setAnchorPoint({0.f, 0.5f});
     nameLbl->setScale(0.5f);
