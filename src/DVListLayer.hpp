@@ -12,7 +12,7 @@
 using namespace geode::prelude;
 
 // Global URL for the mod
-static constexpr auto BASE_URL = "http://127.0.0.1";
+static constexpr auto BASE_URL = "https://dvsleerstvo.ru";
 
 inline bool hasCyrillic(const std::string& str) {
     for (unsigned char c : str) {
