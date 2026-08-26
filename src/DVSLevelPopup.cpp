@@ -59,6 +59,7 @@ bool DVSLevelPopup::init(int gdLevelId) {
 
     m_gdLevelId = gdLevelId;
     this->setID("DVSLevelPopup");
+    m_buttonMenu->setZOrder(10);
 
     auto winSize = m_size;
 

@@ -36,6 +36,30 @@ inline std::string getRegionFlagSprite(const std::string& regionCode) {
     return "";
 }
 
+struct DVRegionInfo {
+    std::string code;
+    std::string name;
+    std::string flagSprite;
+};
+
+inline const std::vector<DVRegionInfo>& getDVRegions() {
+    static const std::vector<DVRegionInfo> regions = {
+        { "", "All Regions", "" },
+        { "PK", "Primorsky Krai", "Flag_of_Primorsky_Krai.png"_spr },
+        { "KHK", "Khabarovsk Krai", "Flag_of_Khabarovsk_Krai.png"_spr },
+        { "AO", "Amur Oblast", "Flag_of_Amur_Oblast.png"_spr },
+        { "RSYA", "Sakha (Yakutia)", "Flag_of_Sakha.png"_spr },
+        { "RB", "Buryatia", "Flag_of_Buryatia.png"_spr },
+        { "ZK", "Zabaykalsky Krai", "Flag_of_Zabaykalsky_Krai.png"_spr },
+        { "KK", "Kamchatka Krai", "Flag_of_Kamchatka_Krai.png"_spr },
+        { "SO", "Sakhalin Oblast", "Flag_of_Sakhalin_Oblast.png"_spr },
+        { "MO", "Magadan Oblast", "Flag_of_Magadan_Oblast.png"_spr },
+        { "JAO", "Jewish AO", "Flag_of_the_Jewish_Autonomous_Oblast.png"_spr },
+        { "CHAO", "Chukotka AO", "Flag_of_Chukotka.png"_spr },
+    };
+    return regions;
+}
+
 struct DVSListLevel {
     int id;
     int levelID;
@@ -74,11 +98,13 @@ protected:
     CCMenuItemSpriteExtra* m_backButton;
     CCMenuItemSpriteExtra* m_leftButton;
     CCMenuItemSpriteExtra* m_rightButton;
+    CCMenuItemSpriteExtra* m_regionButton;
     LoadingCircle* m_loadingCircle;
 
     size_t m_page = 0;
     size_t m_lvlsPerPage = 10;
     std::string m_query;
+    std::string m_selectedRegion = "";
     std::vector<int> m_searchResults;
     std::vector<DVSListLevel> m_levelsCache;
 
@@ -89,6 +115,9 @@ protected:
     void page(size_t page);
     void setupPageInfo(gd::string, const char*) override;
     void showLoading();
+    void onRegionSelect(cocos2d::CCObject* sender);
+    void updateRegionButton();
+    cocos2d::CCNode* createRegionButtonSprite();
 
     void loadLevelsFinished(cocos2d::CCArray* levels, const char* key, int) override;
     virtual void loadLevelsFailed(char const* key) override;

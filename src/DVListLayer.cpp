@@ -1,4 +1,5 @@
 #include "DVListLayer.hpp"
+#include "DVSRegionSelectPopup.hpp"
 
 DVSListLayer* DVSListLayer::create() {
     auto ret = new DVSListLayer();
@@ -28,7 +29,7 @@ bool DVSListLayer::init() {
     bg->setScaleX(winSize.width / bgSize.width);
     bg->setScaleY(winSize.height / bgSize.height);
     bg->setPosition({ winSize.width / 2, winSize.height / 2 });
-    bg->setColor({ 30, 30, 30 }); // Темный цвет
+    bg->setColor({ 30, 30, 30 });
     bg->setZOrder(0);
     addChild(bg);
 
@@ -63,13 +64,21 @@ bool DVSListLayer::init() {
 
     auto btnsMenu = CCMenu::create();
     btnsMenu->setPosition({ 0.0f, 0.0f });
-    addChild(btnsMenu, 2);
+    addChild(btnsMenu, 10);
 
     m_backButton = CCMenuItemExt::createSpriteExtraWithFrameName("GJ_arrow_01_001.png", 1.0f, [this](auto) {
         CCDirector::get()->popSceneWithTransition(0.5f, kPopTransitionFade);
     });
     m_backButton->setPosition({ 25.0f, winSize.height - 25.0f });
     btnsMenu->addChild(m_backButton);
+
+    m_regionButton = CCMenuItemSpriteExtra::create(
+        createRegionButtonSprite(),
+        this,
+        menu_selector(DVSListLayer::onRegionSelect)
+    );
+    m_regionButton->setPosition({ 25.0f, 25.0f });
+    btnsMenu->addChild(m_regionButton);
 
     m_leftButton = CCMenuItemExt::createSpriteExtraWithFrameName("GJ_arrow_03_001.png", 1.0f, [this](auto) { page(m_page - 1); });
     m_leftButton->setPosition({ 24.0f, winSize.height / 2.0f });
@@ -118,7 +127,9 @@ bool DVSListLayer::init() {
 }
 
 void DVSListLayer::loadList() {
-    std::string url = fmt::format("{}/api/levels/", BASE_URL);
+    std::string url = m_selectedRegion.empty()
+        ? fmt::format("{}/api/levels/", BASE_URL)
+        : fmt::format("{}/api/levels/?region={}", BASE_URL, m_selectedRegion);
 
     auto req = web::WebRequest();
     m_listener.spawn(req.get(url), [this](web::WebResponse value) {
@@ -232,8 +243,72 @@ void DVSListLayer::page(size_t page) {
 }
 
 void DVSListLayer::setupPageInfo(gd::string, const char*) {
-    m_levelsCountLabel->setString(fmt::format("{} to {} of {}", m_page * m_lvlsPerPage + 1,
-        std::min<size_t>(m_searchResults.size(), (m_page + 1) * m_lvlsPerPage), m_searchResults.size()).c_str());
+    std::string regionPrefix = "";
+    if (!m_selectedRegion.empty()) {
+        regionPrefix = fmt::format("[{}] ", m_selectedRegion);
+    }
+    if (m_searchResults.empty()) {
+        m_levelsCountLabel->setString(fmt::format("{}0 of 0", regionPrefix).c_str());
+    } else {
+        m_levelsCountLabel->setString(fmt::format("{}{} to {} of {}", regionPrefix, m_page * m_lvlsPerPage + 1,
+            std::min<size_t>(m_searchResults.size(), (m_page + 1) * m_lvlsPerPage), m_searchResults.size()).c_str());
+    }
+}
+
+void DVSListLayer::onRegionSelect(CCObject* sender) {
+    auto popup = DVSRegionSelectPopup::create(m_selectedRegion, [this](const std::string& newRegion) {
+        if (m_selectedRegion != newRegion) {
+            m_selectedRegion = newRegion;
+            m_page = 0;
+            updateRegionButton();
+            showLoading();
+            loadList();
+        }
+    });
+    popup->show();
+}
+
+void DVSListLayer::updateRegionButton() {
+    if (m_regionButton) {
+        m_regionButton->setNormalImage(createRegionButtonSprite());
+    }
+}
+
+CCNode* DVSListLayer::createRegionButtonSprite() {
+    auto container = CCNode::create();
+    container->setContentSize({36.f, 36.f});
+
+    auto circleBg = CCSprite::createWithSpriteFrameName("GJ_colorBtn_001.png");
+    if (!circleBg) {
+        circleBg = CCSprite::create("GJ_button_01.png");
+    }
+    if (circleBg) {
+        circleBg->setScale(0.85f);
+        circleBg->setPosition({18.f, 18.f});
+        container->addChild(circleBg);
+    }
+
+    if (m_selectedRegion.empty()) {
+        auto globe = CCSprite::createWithSpriteFrameName("GJ_globe_001.png");
+        if (globe) {
+            globe->setScale(0.7f);
+            globe->setPosition({18.f, 18.f});
+            container->addChild(globe);
+        }
+    } else {
+        std::string flagPath = getRegionFlagSprite(m_selectedRegion);
+        if (!flagPath.empty()) {
+            auto flag = CCSprite::create(flagPath.c_str());
+            if (flag) {
+                float targetH = 14.f;
+                flag->setScale(targetH / flag->getContentHeight());
+                flag->setPosition({18.f, 18.f});
+                container->addChild(flag);
+            }
+        }
+    }
+
+    return container;
 }
 
 void DVSListLayer::showLoading() {

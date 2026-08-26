@@ -59,7 +59,7 @@ bool DVSPlayersLayer::init() {
 
     auto menu = CCMenu::create();
     menu->setPosition({0, 0});
-    this->addChild(menu);
+    this->addChild(menu, 10);
 
     auto backBtn = CCMenuItemSpriteExtra::create(
         CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png"),
