@@ -1,46 +1,71 @@
 #include "DVSLevelPopup.hpp"
+#include "DVListLayer.hpp"
+#include "DVText.hpp"
 #include <Geode/binding/ProfilePage.hpp>
-#include <Geode/binding/ButtonSprite.hpp>
-#include <Geode/binding/CCMenuItemSpriteExtra.hpp>
-#include <Geode/binding/CCMenuItemToggler.hpp>
 
-static double parseJsonDouble(const matjson::Value& val, double defaultVal = 0.0) {
-    if (val.isNumber()) {
-        return val.asDouble().unwrapOr(defaultVal);
+namespace {
+    using dv::label;
+    using dv::tr;
+    constexpr ccColor3B ink{16, 21, 33}, card{32, 41, 60}, white{240, 244, 255};
+    constexpr ccColor3B muted{164, 179, 205}, gold{255, 202, 87}, mint{91, 231, 183}, blue{116, 196, 255};
+    constexpr float rowHeight = 26.f;
+
+    NineSlice* panel(CCNode* parent, float x, float y, float w, float h, ccColor3B color, float radius = 5.f) {
+        auto bg = NineSlice::create("dv-panel.png"_spr);
+        bg->setScaleMultiplier(radius / 8.f);
+        bg->setContentSize({w, h});
+        bg->setColor(color);
+        bg->setPosition({x, y});
+        parent->addChild(bg);
+        return bg;
     }
-    if (val.isString()) {
-        auto str = val.asString().unwrapOr("");
-        if (!str.empty()) {
-            try {
-                return std::stod(str);
-            } catch (...) {}
+
+    CCSprite* icon(CCNode* parent, const char* file, float x, float y, float size, ccColor3B color) {
+        auto sprite = CCSprite::create(file);
+        sprite->setScale(size / sprite->getContentHeight());
+        sprite->setColor(color);
+        sprite->setPosition({x, y});
+        parent->addChild(sprite);
+        return sprite;
+    }
+
+    CCMenuItemSpriteExtra* button(CCMenu* menu, const char* id, float x, float y, float w, float h, auto callback) {
+        auto node = CCNode::create();
+        node->setContentSize({w, h});
+        auto btn = CCMenuItemExt::createSpriteExtra(node, std::move(callback));
+        btn->setID(id);
+        btn->setPosition({x, y});
+        menu->addChild(btn);
+        return btn;
+    }
+
+    Label* metric(CCNode* parent, float x, const char* caption, ccColor3B color) {
+        panel(parent, x, 203, 124, 44, card, 7);
+        label(parent, caption, x, 193, 9.5f, 115, muted);
+        return label(parent, "—", x, 210, 17, 114, color);
+    }
+
+    // Decimal fields from the API can be JSON strings as well as numbers.
+    double number(const matjson::Value& value, double fallback = 0) {
+        if (value.isNumber()) return value.asDouble().unwrapOr(fallback);
+        if (value.isString()) {
+            auto text = value.asString().unwrapOr("");
+            return numFromString<double>(text).unwrapOr(fallback);
         }
+        return fallback;
     }
-    return defaultVal;
-}
 
-static int parseJsonInt(const matjson::Value& val, int defaultVal = 0) {
-    if (val.isNumber()) {
-        return val.asInt().unwrapOr(defaultVal);
+    std::string decimal(double value) {
+        if (value < 0) return "—";
+        auto text = fmt::format("{:.1f}", value);
+        if (dv::russian()) std::replace(text.begin(), text.end(), '.', ',');
+        return text;
     }
-    if (val.isString()) {
-        auto str = val.asString().unwrapOr("");
-        if (!str.empty()) {
-            try {
-                return std::stoi(str);
-            } catch (...) {}
-        }
-    }
-    return defaultVal;
-}
 
-static ccColor3B getEnjoymentColor(double enjoyment) {
-    if (enjoyment < 5.0) {
-        return {255, 100, 100};
-    } else if (enjoyment < 7.5) {
-        return {255, 215, 80};
-    } else {
-        return {120, 255, 130};
+    ccColor3B ratingColor(double rating) {
+        if (rating < 0) return muted;
+        if (rating < 5) return {255, 135, 135};
+        return rating < 7.5 ? gold : mint;
     }
 }
 
@@ -55,467 +80,196 @@ DVSLevelPopup* DVSLevelPopup::create(int gdLevelId) {
 }
 
 bool DVSLevelPopup::init(int gdLevelId) {
-    if (!Popup::init(410.f, 280.f)) return false;
-
+    if (!Popup::init(414, 284, "dv-panel.png"_spr)) return false;
     m_gdLevelId = gdLevelId;
-    this->setID("DVSLevelPopup");
-    m_buttonMenu->setZOrder(10);
+    setID("DVSLevelPopup");
+    setOpacity(160);
+    m_bgSprite->setColor({60, 73, 99});
+    m_bgSprite->setScaleMultiplier(1.5f);
+    panel(m_mainLayer, 207, 142, 412, 282, ink, 11);
 
-    auto winSize = m_size;
+    auto close = CCNode::create();
+    close->setContentSize({24, 24});
+    panel(close, 12, 12, 23, 23, card, 6);
+    icon(close, "dv-close.png"_spr, 12, 12, 16, white);
+    setCloseButtonSpr(close);
+    m_closeBtn->setLayoutOptions(nullptr);
+    m_closeBtn->setPosition({389, 258});
 
-    m_titleContainer = CCNode::create();
-    m_titleContainer->setPosition({winSize.width / 2.f, winSize.height - 24.f});
-    m_titleContainer->setAnchorPoint({0.5f, 0.5f});
-    m_titleContainer->setContentSize({300.f, 25.f});
-    m_titleContainer->setLayout(
-        RowLayout::create()
-            ->setGap(6.f)
-            ->setAxisAlignment(AxisAlignment::Center)
-            ->setCrossAxisAlignment(AxisAlignment::Center)
-            ->setAutoGrowAxis(true)
-    );
-    m_mainLayer->addChild(m_titleContainer);
+    panel(m_mainLayer, 42, 256, 56, 32, {58, 48, 34}, 7);
+    icon(m_mainLayer, "top.png"_spr, 27, 256, 19, ccWHITE);
+    m_rank = label(m_mainLayer, "—", 51, 256, 13, 30, gold);
+    m_name = label(m_mainLayer, tr("Загрузка...", "Loading..."), 80, 264, 17, 158, white, 0);
+    m_name->setID("dvs-level-name");
+    m_creator = label(m_mainLayer, "", 80, 247, 9.5f, 160, muted, 0);
+    m_pcTab = makeTab(false);
+    m_mobileTab = makeTab(true);
 
-    m_trophySprite = CCSprite::create("top.png"_spr);
-    m_trophySprite->setScale(0.55f);
-    m_titleContainer->addChild(m_trophySprite);
+    m_requirement = metric(m_mainLayer, 76, tr("Порог зачёта", "Required progress"), blue);
+    m_points = metric(m_mainLayer, 207, tr("Очки за 100%", "Completion points"), gold);
+    m_rating = metric(m_mainLayer, 338, tr("Средняя оценка", "Enjoyment"), mint);
 
-    m_rankLabel = CCLabelBMFont::create("", "goldFont.fnt");
-    m_rankLabel->setScale(0.7f);
-    m_titleContainer->addChild(m_rankLabel);
+    label(m_mainLayer, tr("Рекорды", "Records"), 15, 166, 13, 110, white, 0);
+    m_summary = label(m_mainLayer, "", 399, 166, 10, 268, muted, 1);
+    label(m_mainLayer, tr("Игрок", "Player"), 22, 148, 9, 110, muted, 0);
+    label(m_mainLayer, tr("Попытки", "Attempts"), 203, 148, 9, 65, muted);
+    label(m_mainLayer, tr("Оценка", "Rating"), 267, 148, 9, 52, muted);
+    label(m_mainLayer, tr("Прогресс", "Progress"), 330, 148, 9, 58, muted);
+    m_scroll = ScrollLayer::create({386, 102});
+    m_scroll->setID("dvs-records");
+    m_scroll->setPosition({207, 89});
+    m_mainLayer->addChild(m_scroll);
+    m_status = label(m_mainLayer, "", 207, 90, 12, 370, muted);
+    m_retry = button(m_buttonMenu, "dvs-retry", 207, 70, 90, 22, [this](auto) { loadLevelData(); });
+    panel(m_retry, 45, 11, 90, 22, card);
+    label(m_retry, tr("Повторить", "Retry"), 45, 11, 11, 82, gold);
 
-    m_titleLabel = CCLabelBMFont::create("Loading...", "bigFont.fnt");
-    m_titleLabel->setScale(0.65f);
-    m_titleContainer->addChild(m_titleLabel);
-    m_titleContainer->updateLayout();
-
-    m_creatorLabel = CCLabelBMFont::create("", "chatFont.fnt");
-    m_creatorLabel->setScale(0.5f);
-    m_creatorLabel->setColor({200, 200, 200});
-    m_creatorLabel->setPosition({winSize.width / 2.f, winSize.height - 43.f});
-    m_mainLayer->addChild(m_creatorLabel);
-
-    m_infoBarBg = CCScale9Sprite::create("GJ_square02.png");
-    m_infoBarBg->setContentSize({380.f, 26.f});
-    m_infoBarBg->setColor({0, 0, 0});
-    m_infoBarBg->setOpacity(95);
-    m_infoBarBg->setPosition({winSize.width / 2.f, winSize.height - 64.f});
-    m_infoBarBg->setVisible(false);
-    m_mainLayer->addChild(m_infoBarBg);
-
-    m_statusLabel = CCLabelBMFont::create("", "bigFont.fnt");
-    m_statusLabel->setScale(0.48f);
-    m_statusLabel->setColor({255, 110, 110});
-    m_statusLabel->setPosition({winSize.width / 2.f, winSize.height - 64.f});
-    m_statusLabel->setVisible(false);
-    m_mainLayer->addChild(m_statusLabel);
-
-    m_statsContainer = CCNode::create();
-    m_statsContainer->setContentSize({370.f, 25.f});
-    m_statsContainer->setPosition({winSize.width / 2.f, winSize.height - 64.f});
-    m_statsContainer->setAnchorPoint({0.5f, 0.5f});
-    m_statsContainer->setLayout(
-        RowLayout::create()
-            ->setGap(20.f)
-            ->setAxisAlignment(AxisAlignment::Center)
-            ->setCrossAxisAlignment(AxisAlignment::Center)
-            ->setAutoGrowAxis(true)
-    );
-    m_statsContainer->setVisible(false);
-    m_mainLayer->addChild(m_statsContainer);
-
-    m_reqLabel = CCLabelBMFont::create("List: -", "bigFont.fnt");
-    m_reqLabel->setScale(0.38f);
-    m_reqLabel->setColor({120, 215, 255});
-    m_statsContainer->addChild(m_reqLabel);
-
-    m_pointsLabel = CCLabelBMFont::create("0.0 pts", "bigFont.fnt");
-    m_pointsLabel->setScale(0.38f);
-    m_pointsLabel->setColor({255, 215, 80});
-    m_statsContainer->addChild(m_pointsLabel);
-
-    m_enjoymentNode = CCNode::create();
-    m_enjoymentNode->setContentSize({80.f, 20.f});
-    m_enjoymentNode->setLayout(
-        RowLayout::create()
-            ->setGap(4.f)
-            ->setAxisAlignment(AxisAlignment::Center)
-            ->setCrossAxisAlignment(AxisAlignment::Center)
-            ->setAutoGrowAxis(true)
-    );
-
-    m_enjoymentStar = CCSprite::createWithSpriteFrameName("GJ_starsIcon_001.png");
-    m_enjoymentStar->setScale(0.40f);
-    m_enjoymentNode->addChild(m_enjoymentStar);
-
-    m_enjoymentLabel = CCLabelBMFont::create("-", "bigFont.fnt");
-    m_enjoymentLabel->setScale(0.38f);
-    m_enjoymentLabel->setColor({140, 255, 150});
-    m_enjoymentNode->addChild(m_enjoymentLabel);
-    m_enjoymentNode->updateLayout();
-
-    m_statsContainer->addChild(m_enjoymentNode);
-    m_statsContainer->updateLayout();
-
-    auto deviceBtnOn = ButtonSprite::create("PC", 28, true, "bigFont.fnt", "GJ_button_01.png", 22.f, 0.45f);
-    auto deviceBtnOff = ButtonSprite::create("Mobile", 28, true, "bigFont.fnt", "GJ_button_02.png", 22.f, 0.45f);
-    m_deviceToggler = CCMenuItemToggler::create(
-        deviceBtnOn,
-        deviceBtnOff,
-        this,
-        menu_selector(DVSLevelPopup::onDeviceToggle)
-    );
-    m_deviceToggler->setScale(0.65f);
-    m_deviceToggler->setPosition({winSize.width - 45.f, winSize.height - 24.f});
-    m_buttonMenu->addChild(m_deviceToggler);
-
-    m_scrollBg = CCScale9Sprite::create("GJ_square01.png");
-    m_scrollBg->setContentSize({380.f, 150.f});
-    m_scrollBg->setPosition({winSize.width / 2.f, 115.f});
-    m_mainLayer->addChild(m_scrollBg);
-
-    m_scrollLayer = ScrollLayer::create({366.f, 140.f});
-    m_scrollLayer->setPosition({winSize.width / 2.f - 183.f, 45.f});
-    m_scrollLayer->m_contentLayer->setLayout(
-        ColumnLayout::create()
-            ->setAxisReverse(true)
-            ->setAxisAlignment(AxisAlignment::End)
-            ->setAutoGrowAxis(true)
-            ->setGap(2.0f)
-    );
-    m_mainLayer->addChild(m_scrollLayer);
-
-    m_emptyVictorsLabel = CCLabelBMFont::create("No records yet", "chatFont.fnt");
-    m_emptyVictorsLabel->setScale(0.6f);
-    m_emptyVictorsLabel->setColor({160, 160, 160});
-    m_emptyVictorsLabel->setPosition({winSize.width / 2.f, 115.f});
-    m_emptyVictorsLabel->setVisible(false);
-    m_mainLayer->addChild(m_emptyVictorsLabel);
-
-    auto webSpr = ButtonSprite::create("Website", 45, true, "goldFont.fnt", "GJ_button_05.png", 24.f, 0.5f);
-    auto webBtn = CCMenuItemSpriteExtra::create(
-        webSpr,
-        this,
-        menu_selector(DVSLevelPopup::onWebClick)
-    );
-    webBtn->setPosition({winSize.width / 2.f, 20.f});
-    m_buttonMenu->addChild(webBtn);
-
-    m_loadingCircle = LoadingCircle::create();
-    m_loadingCircle->setParentLayer(this);
-    m_loadingCircle->show();
-
+    auto copy = button(m_buttonMenu, "dvs-copy-id", 73, 20, 118, 24, [this](auto btn) {
+        bool ok = clipboard::write(std::to_string(m_gdLevelId));
+        auto text = static_cast<Label*>(btn->getChildByID("id-text"));
+        text->setText(ok ? tr("ID скопирован", "ID copied") : tr("Ошибка", "Copy failed"));
+        text->stopAllActions();
+        text->runAction(CCSequence::create(CCDelayTime::create(1.4f), CallFuncExt::create([text, id = m_gdLevelId] {
+            text->setText(fmt::format("ID {}", id));
+        }), nullptr));
+    });
+    icon(copy, "dv-copy.png"_spr, 8, 12, 13, muted);
+    label(copy, fmt::format("ID {}", gdLevelId), 20, 12, 10, 96, muted, 0)->setID("id-text");
+    auto site = button(m_buttonMenu, "dvs-website", 344, 20, 112, 23, [this](auto) {
+        web::openLinkInBrowser(fmt::format("{}/level/{}/{}", BASE_URL, m_gdLevelId, m_mobile ? "mobile" : "pc"));
+    });
+    panel(site, 56, 11.5f, 112, 23, {55, 47, 35}, 6);
+    label(site, tr("Открыть на сайте", "View on website"), 48, 11.5f, 10, 86, gold);
+    icon(site, "dv-external.png"_spr, 99, 11.5f, 11, gold);
     loadLevelData();
-
     return true;
 }
 
+DVSLevelPopup::Tab DVSLevelPopup::makeTab(bool mobile) {
+    float width = mobile ? 76.f : 48.f;
+    auto tab = button(m_buttonMenu, mobile ? "dvs-mobile" : "dvs-pc", mobile ? 334 : 269, 258, width, 24,
+        [this, mobile](auto) {
+            if (m_mobile == mobile) return;
+            m_mobile = mobile;
+            loadLevelData();
+        });
+    return {
+        panel(tab, width / 2, 12, width, 24, card, 6),
+        icon(tab, mobile ? "dv-phone.png"_spr : "dv-pc.png"_spr, 12, 12, 13, white),
+        label(tab, mobile ? tr("Телефон", "Mobile") : tr("ПК", "PC"), width / 2 + 7, 12, 10, width - 23, white)
+    };
+}
+
+void DVSLevelPopup::Tab::select(bool active) {
+    bg->setColor(active ? gold : card);
+    icon->setColor(active ? ink : muted);
+    text->setColor(active ? ink : muted);
+}
+
 void DVSLevelPopup::loadLevelData() {
-    m_loadingCircle->setVisible(true);
-    m_scrollLayer->m_contentLayer->removeAllChildren();
-    m_emptyVictorsLabel->setVisible(false);
-    m_infoBarBg->setVisible(false);
-    m_statsContainer->setVisible(false);
-    m_statusLabel->setVisible(false);
-
-    std::string url = fmt::format("{}/api/v2/levels/{}/?device={}", BASE_URL, m_gdLevelId, m_device);
-
+    m_pcTab.select(!m_mobile);
+    m_mobileTab.select(m_mobile);
+    m_scroll->m_contentLayer->removeAllChildren();
+    m_scroll->setVisible(false);
+    for (auto field : {m_rank, m_requirement, m_points, m_rating}) field->setText("—");
+    m_rating->setColor(muted);
+    m_summary->setText("");
+    m_retry->setVisible(false);
+    m_status->setVisible(true);
+    m_status->setPositionY(90);
+    m_status->setText(tr("Загрузка рекордов...", "Loading records..."));
+    auto url = fmt::format("{}/api/v2/levels/{}/?device={}", BASE_URL, m_gdLevelId, m_mobile ? "Mobile" : "PC");
     m_listener.spawn(web::WebRequest().get(url), [this](web::WebResponse res) {
-        m_loadingCircle->setVisible(false);
-
-        if (res.ok() && res.json().isOk()) {
-            auto json = res.json().unwrap();
-            updateUI(json);
+        auto data = res.json();
+        if (res.ok() && data.isOk() && data.unwrap().isObject() && data.unwrap()["name"].isString()) {
+            updateUI(data.unwrap());
             return;
         }
-
-        m_trophySprite->setVisible(false);
-        m_rankLabel->setVisible(false);
-        m_statsContainer->setVisible(false);
-
-        if (!m_cachedName.empty()) {
-            m_titleLabel->setFntFile(hasCyrillic(m_cachedName) ? "bigFont-ru.fnt"_spr : "bigFont.fnt");
-            m_titleLabel->setString(m_cachedName.c_str());
-            m_creatorLabel->setString(fmt::format("By {} | Verifier: {}", m_cachedCreator, m_cachedVerifier).c_str());
-            m_infoBarBg->setVisible(true);
-            m_statusLabel->setString(fmt::format("Not beaten on {}", m_device).c_str());
-            m_statusLabel->setVisible(true);
-            m_emptyVictorsLabel->setString(fmt::format("No records on {} yet", m_device).c_str());
-        } else {
-            m_titleLabel->setString("Level Not Found");
-            m_creatorLabel->setString("");
-            m_infoBarBg->setVisible(false);
-            m_statusLabel->setVisible(false);
-            m_emptyVictorsLabel->setString("Could not load level info from DV Demonlist.");
-        }
-
-        m_titleContainer->updateLayout();
-        m_emptyVictorsLabel->setVisible(true);
+        if (m_creator->getText().empty()) m_name->setText(fmt::format("ID {}", m_gdLevelId));
+        m_status->setPositionY(102);
+        m_status->setText(res.code() == 404 ? tr("Уровень не найден", "Level not found")
+            : tr("Не удалось загрузить данные", "Could not load level data"));
+        m_retry->setVisible(true);
     });
 }
 
 void DVSLevelPopup::updateUI(const matjson::Value& data) {
-    std::string name = data.contains("name") ? data["name"].asString().unwrapOr("Unknown") : "Unknown";
-    int rank = data.contains("rank") ? parseJsonInt(data["rank"]) : 0;
-    std::string creator = data.contains("creator") ? data["creator"].asString().unwrapOr("-") : "-";
-    std::string verifier = data.contains("verifier") ? data["verifier"].asString().unwrapOr("-") : "-";
+    m_name->setText(data["name"].asString().unwrapOr("—"));
+    m_creator->setText(fmt::format("{}: {}  •  {}: {}", tr("Автор", "By"), data["creator"].asString().unwrapOr("—"),
+        tr("Проверил", "Verifier"), data["verifier"].asString().unwrapOr("—")));
+    int rank = number(data["rank"]);
+    if (rank > 0) m_rank->setText(fmt::format("#{}", rank));
 
-    m_cachedName = name;
-    m_cachedCreator = creator;
-    m_cachedVerifier = verifier;
-
-    bool has100Victor = false;
-    if (data.contains("victors") && data["victors"].isArray()) {
-        auto victors = data["victors"].asArray().unwrapOr(std::vector<matjson::Value>());
-        for (const auto& v : victors) {
-            if (parseJsonInt(v["progress"]) == 100) {
-                has100Victor = true;
-                break;
-            }
-        }
+    auto const& records = data["victors"];
+    size_t total = records.isArray() ? records.size() : 0;
+    size_t clears = 0;
+    for (size_t i = 0; i < total; ++i) {
+        if (number(records[i]["progress"]) == 100) ++clears;
     }
-
-    bool isPassedOnDevice = (rank > 0) || has100Victor;
-
-    if (isPassedOnDevice && rank > 0) {
-        m_trophySprite->setVisible(true);
-        m_rankLabel->setVisible(true);
-        m_rankLabel->setString(fmt::format("{}", rank).c_str());
+    if (rank > 0 || clears > 0) {
+        int req = number(data[m_mobile ? "list_percentage_mobile" : "list_percentage_pc"]);
+        if (req > 0) m_requirement->setText(fmt::format("{}%", req));
+        m_points->setText(decimal(number(data[m_mobile ? "completion_points_mobile" : "completion_points_pc"], -1)));
+        double rating = number(data["average_enjoyment"], -1);
+        m_rating->setText(rating < 0 ? "—" : decimal(rating) + " / 10");
+        m_rating->setColor(ratingColor(rating));
+        m_summary->setText(fmt::format("{}: {}   •   {}: {}", tr("Прохождения", "Completions"), clears,
+            tr("Прогресс", "Progress"), total - clears));
     } else {
-        m_trophySprite->setVisible(false);
-        m_rankLabel->setVisible(false);
+        m_summary->setText(tr("Пока нет прохождений", "No completions yet"));
     }
-    m_titleLabel->setFntFile(hasCyrillic(name) ? "bigFont-ru.fnt"_spr : "bigFont.fnt");
-    m_titleLabel->setString(name.c_str());
-    m_titleLabel->limitLabelWidth(230.f, 0.65f, 0.1f);
-    m_titleContainer->updateLayout();
-
-    m_creatorLabel->setString(fmt::format("By {} | Verifier: {}", creator, verifier).c_str());
-    m_creatorLabel->limitLabelWidth(360.f, 0.5f, 0.1f);
-
-    m_infoBarBg->setVisible(true);
-    if (!isPassedOnDevice) {
-        m_statusLabel->setString(fmt::format("Not beaten on {}", m_device).c_str());
-        m_statusLabel->setVisible(true);
-        m_statsContainer->setVisible(false);
-    } else {
-        m_statusLabel->setVisible(false);
-        m_statsContainer->setVisible(true);
-
-        int req = 0;
-        double points = 0.0;
-
-        if (m_device == "Mobile") {
-            req = data.contains("list_percentage_mobile") ? parseJsonInt(data["list_percentage_mobile"]) : 0;
-            points = data.contains("completion_points_mobile") ? parseJsonDouble(data["completion_points_mobile"]) : 0.0;
-        } else {
-            req = data.contains("list_percentage_pc") ? parseJsonInt(data["list_percentage_pc"]) : 0;
-            points = data.contains("completion_points_pc") ? parseJsonDouble(data["completion_points_pc"]) : 0.0;
-        }
-
-        if (req > 0) {
-            m_reqLabel->setString(fmt::format("List: {}%", req).c_str());
-            m_reqLabel->setVisible(true);
-        } else {
-            m_reqLabel->setVisible(false);
-        }
-
-        m_pointsLabel->setString(fmt::format("{:.1f} pts", points).c_str());
-        m_pointsLabel->setVisible(true);
-
-        if (data.contains("average_enjoyment") && !data["average_enjoyment"].isNull()) {
-            double enjoyment = parseJsonDouble(data["average_enjoyment"], -1.0);
-            if (enjoyment >= 0.0) {
-                m_enjoymentLabel->setString(fmt::format("{:.1f}/10", enjoyment).c_str());
-                auto color = getEnjoymentColor(enjoyment);
-                m_enjoymentLabel->setColor(color);
-                m_enjoymentStar->setColor(color);
-                m_enjoymentStar->setVisible(true);
-                m_enjoymentNode->setVisible(true);
-            } else {
-                m_enjoymentNode->setVisible(false);
-            }
-        } else {
-            m_enjoymentNode->setVisible(false);
-        }
-
-        m_enjoymentNode->updateLayout();
-        m_statsContainer->updateLayout();
-    }
-
-    if (data.contains("victors") && data["victors"].isArray()) {
-        auto victors = data["victors"].asArray().unwrap();
-        populateVictors(victors);
-    } else {
-        m_emptyVictorsLabel->setString(fmt::format("No records on {} yet", m_device).c_str());
-        m_emptyVictorsLabel->setVisible(true);
-    }
+    m_status->setVisible(!total);
+    m_status->setText(m_mobile ? tr("На телефоне пока нет рекордов", "No mobile records yet")
+                               : tr("На ПК пока нет рекордов", "No PC records yet"));
+    if (!total) return;
+    m_scroll->setVisible(true);
+    m_scroll->m_contentLayer->setContentHeight(std::max(102.f, total * rowHeight - 2.f));
+    for (size_t i = 0; i < total; ++i) addRecord(records[i], i);
+    m_scroll->scrollToTop();
 }
 
-void DVSLevelPopup::populateVictors(const matjson::Value& victorsArray) {
-    m_scrollLayer->m_contentLayer->removeAllChildren();
-
-    auto victorsList = victorsArray.asArray().unwrapOr(std::vector<matjson::Value>());
-    if (victorsList.empty()) {
-        m_emptyVictorsLabel->setString(fmt::format("No records on {} yet", m_device).c_str());
-        m_emptyVictorsLabel->setVisible(true);
-        return;
-    }
-
-    m_emptyVictorsLabel->setVisible(false);
-
-    for (const auto& victor : victorsList) {
-        createVictorCell(victor);
-    }
-
-    m_scrollLayer->m_contentLayer->updateLayout();
-    m_scrollLayer->scrollToTop();
-}
-
-void DVSLevelPopup::createVictorCell(const matjson::Value& victor) {
+void DVSLevelPopup::addRecord(const matjson::Value& record, size_t index) {
+    auto const& user = record["username_detail"];
+    auto name = user["username"].asString().unwrapOr(tr("Неизвестно", "Unknown"));
+    auto flag = getRegionFlagSprite(user["region"].asString().unwrapOr(""));
+    int account = number(user["gd_account_id"]);
+    bool first = record["is_first_victor"].asBool().unwrapOr(false);
     auto cell = CCNode::create();
-    cell->setContentSize({360.f, 28.f});
-
-    auto bg = CCLayerColor::create({0, 0, 0, 75}, 360.f, 28.f);
-    cell->addChild(bg);
-
+    cell->setContentSize({386, 24});
+    auto content = m_scroll->m_contentLayer;
+    cell->setPosition({0, content->getContentHeight() - index * rowHeight - 24});
+    content->addChild(cell);
+    panel(cell, 193, 12, 386, 24, first ? ccColor3B{57, 48, 35} : ccColor3B{27, 35, 52});
     auto menu = CCMenu::create();
     menu->setPosition({0, 0});
-    cell->addChild(menu, 2);
-
-    std::string username = "Unknown";
-    std::string regionCode = "";
-    int accountID = 0;
-
-    if (victor.contains("username_detail") && victor["username_detail"].isObject()) {
-        auto udetail = victor["username_detail"];
-        username = udetail.contains("username") ? udetail["username"].asString().unwrapOr("Unknown") : "Unknown";
-        regionCode = udetail.contains("region") ? udetail["region"].asString().unwrapOr("") : "";
-        accountID = udetail.contains("gd_account_id") ? parseJsonInt(udetail["gd_account_id"]) : 0;
+    cell->addChild(menu);
+    auto profile = button(menu, "dvs-profile", 77, 12, 154, 24, [account](auto) {
+        if (account > 0) ProfilePage::create(account, false)->show();
+        else dv::noProfile();
+    });
+    float x = 8;
+    if (!flag.empty()) {
+        auto sprite = CCSprite::create(flag.c_str());
+        sprite->setScale(std::min(17.f / sprite->getContentWidth(), 11.f / sprite->getContentHeight()));
+        sprite->setPosition({16, 12});
+        profile->addChild(sprite);
+        x += 22;
     }
-
-    int progress = victor.contains("progress") ? parseJsonInt(victor["progress"], 100) : 100;
-    bool isFirstVictor = victor.contains("is_first_victor") ? victor["is_first_victor"].asBool().unwrapOr(false) : false;
-    std::string youtube = victor.contains("youtube") ? victor["youtube"].asString().unwrapOr("") : "";
-    int attempts = victor.contains("attempts") ? parseJsonInt(victor["attempts"], 0) : 0;
-    int enjoyment = (victor.contains("enjoyment") && !victor["enjoyment"].isNull()) ? parseJsonInt(victor["enjoyment"], 0) : 0;
-
-    float currentX = 8.f;
-
-    std::string flagSprite = getRegionFlagSprite(regionCode);
-    if (!flagSprite.empty()) {
-        if (auto flag = CCSprite::create(flagSprite.c_str())) {
-            float targetH = 14.f;
-            flag->setScale(targetH / flag->getContentHeight());
-            float flagW = flag->getContentWidth() * flag->getScale();
-            flag->setPosition({currentX + flagW / 2.f, 14.f});
-            cell->addChild(flag);
-            currentX += flagW + 6.f;
-        }
+    if (first) {
+        icon(profile, "dv-crown.png"_spr, x + 7, 12, 15, gold);
+        x += 17;
     }
-
-    if (isFirstVictor) {
-        auto star = CCSprite::createWithSpriteFrameName("GJ_starsIcon_001.png");
-        star->setScale(0.55f);
-        star->setPosition({currentX + 5.f, 14.f});
-        cell->addChild(star);
-        currentX += 14.f;
-    }
-
-    bool ruName = hasCyrillic(username);
-    auto nameLabel = CCLabelBMFont::create(username.c_str(), ruName ? "bigFont-ru.fnt"_spr : (isFirstVictor ? "goldFont.fnt" : "bigFont.fnt"));
-    if (ruName && isFirstVictor) {
-        nameLabel->setColor({255, 215, 80});
-    }
-    nameLabel->setScale(isFirstVictor ? 0.45f : 0.42f);
-    nameLabel->setAnchorPoint({0.f, 0.5f});
-    nameLabel->limitLabelWidth(100.f, isFirstVictor ? 0.45f : 0.42f, 0.1f);
-
-    auto nameBtn = CCMenuItemSpriteExtra::create(
-        nameLabel,
-        this,
-        menu_selector(DVSLevelPopup::onPlayerClick)
-    );
-    nameBtn->setAnchorPoint({0.f, 0.5f});
-    nameBtn->setPosition({currentX, 14.f});
-    nameBtn->setTag(accountID);
-    menu->addChild(nameBtn);
-
-    std::string progressStr = fmt::format("{}%", progress);
-    auto progressLabel = CCLabelBMFont::create(progressStr.c_str(), progress == 100 ? "goldFont.fnt" : "chatFont.fnt");
-    progressLabel->setScale(progress == 100 ? 0.55f : 0.5f);
-    if (progress != 100) {
-        progressLabel->setColor({120, 220, 255});
-    }
-    progressLabel->setPosition({178.f, 14.f});
-    cell->addChild(progressLabel);
-
-    if (attempts > 0) {
-        std::string attStr = attempts >= 1000 ? fmt::format("{:.1f}k att", attempts / 1000.f) : fmt::format("{} att", attempts);
-        auto attLabel = CCLabelBMFont::create(attStr.c_str(), "chatFont.fnt");
-        attLabel->setScale(0.38f);
-        attLabel->setColor({170, 170, 170});
-        attLabel->setPosition({232.f, 14.f});
-        cell->addChild(attLabel);
-    }
-
-    if (enjoyment > 0) {
-        auto color = getEnjoymentColor(static_cast<double>(enjoyment));
-
-        auto starSpr = CCSprite::createWithSpriteFrameName("GJ_starsIcon_001.png");
-        starSpr->setScale(0.36f);
-        starSpr->setColor(color);
-        starSpr->setPosition({274.f, 14.f});
-        cell->addChild(starSpr);
-
-        auto enjLbl = CCLabelBMFont::create(fmt::format("{}/10", enjoyment).c_str(), "chatFont.fnt");
-        enjLbl->setScale(0.40f);
-        enjLbl->setAnchorPoint({0.f, 0.5f});
-        enjLbl->setPosition({283.f, 14.f});
-        enjLbl->setColor(color);
-        cell->addChild(enjLbl);
-    }
-
-    if (!youtube.empty()) {
-        auto ytSpr = CCSprite::createWithSpriteFrameName("gj_ytIcon_001.png");
-        ytSpr->setScale(0.55f);
-
-        auto ytBtn = CCMenuItemSpriteExtra::create(
-            ytSpr,
-            this,
-            menu_selector(DVSLevelPopup::onVideoClick)
-        );
-        ytBtn->setPosition({342.f, 14.f});
-        ytBtn->setUserObject(CCString::create(youtube));
-        menu->addChild(ytBtn);
-    }
-
-    m_scrollLayer->m_contentLayer->addChild(cell);
-}
-
-void DVSLevelPopup::onDeviceToggle(CCObject* sender) {
-    m_device = (m_device == "PC") ? "Mobile" : "PC";
-    loadLevelData();
-}
-
-void DVSLevelPopup::onWebClick(CCObject* sender) {
-    std::string url = fmt::format("{}/level/{}/{}", BASE_URL, m_gdLevelId, string::toLower(m_device));
-    web::openLinkInBrowser(url);
-}
-
-void DVSLevelPopup::onPlayerClick(CCObject* sender) {
-    int accountID = sender->getTag();
-    if (accountID > 0) {
-        ProfilePage::create(accountID, false)->show();
-    } else {
-        FLAlertLayer::create("DV Slayer", "This player has not linked their GD account.", "OK")->show();
-    }
-}
-
-void DVSLevelPopup::onVideoClick(CCObject* sender) {
-    if (auto item = typeinfo_cast<CCMenuItemSpriteExtra*>(sender)) {
-        if (auto strObj = typeinfo_cast<CCString*>(item->getUserObject())) {
-            web::openLinkInBrowser(strObj->getCString());
-        }
+    label(profile, name, x, 12, 11, 154 - x, first ? gold : white, 0);
+    int attempts = number(record["attempts"]);
+    label(cell, attempts > 0 ? std::to_string(attempts) : "—", 189, 12, 10, 63, muted);
+    int rating = number(record["enjoyment"], -1);
+    label(cell, rating >= 0 ? fmt::format("{}/10", rating) : "—", 253, 12, 10, 54, ratingColor(rating));
+    int progress = number(record["progress"], -1);
+    label(cell, progress < 0 ? "—" : fmt::format("{}%", progress), 316, 12, 11, 54, progress == 100 ? mint : blue);
+    auto video = record["youtube"].asString().unwrapOr("");
+    if (video.starts_with("https://") || video.starts_with("http://")) {
+        auto play = button(menu, "dvs-video", 368, 12, 30, 24, [video](auto) { web::openLinkInBrowser(video); });
+        panel(play, 15, 12, 21, 15, {70, 39, 52}, 4);
+        icon(play, "dv-play.png"_spr, 15, 12, 11, {255, 132, 145});
     }
 }

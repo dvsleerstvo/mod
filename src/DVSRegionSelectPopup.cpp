@@ -17,7 +17,7 @@ bool DVSRegionSelectPopup::init(const std::string& currentRegion, std::function<
     m_currentRegion = currentRegion;
     m_onSelect = onSelect;
     this->setID("DVSRegionSelectPopup");
-    this->setTitle("Select Region");
+    setTitle(dv::tr("Выберите регион", "Select Region"), "dv-ui.fnt"_spr, dv::fontScale(16));
 
     auto winSize = m_size;
 
@@ -31,7 +31,7 @@ bool DVSRegionSelectPopup::init(const std::string& currentRegion, std::function<
     m_mainLayer->addChild(listBg);
 
     m_scrollLayer = ScrollLayer::create({320.f, 170.f});
-    m_scrollLayer->setPosition({winSize.width / 2.f - 160.f, winSize.height / 2.f - 100.f});
+    m_scrollLayer->setPosition({winSize.width / 2.f, winSize.height / 2.f - 15.f});
 
     m_scrollLayer->m_contentLayer->setLayout(
         ColumnLayout::create()
@@ -43,7 +43,7 @@ bool DVSRegionSelectPopup::init(const std::string& currentRegion, std::function<
     m_mainLayer->addChild(m_scrollLayer);
 
     for (const auto& reg : getDVRegions()) {
-        createRegionCell(reg.code, reg.name, reg.flagSprite);
+        createRegionCell(reg.code, dv::russian() ? reg.russianName : reg.name, getRegionFlagSprite(reg.code));
     }
 
     m_scrollLayer->m_contentLayer->updateLayout();
@@ -85,9 +85,9 @@ void DVSRegionSelectPopup::createRegionCell(const std::string& code, const std::
     float currentX = 14.f;
 
     if (code.empty()) {
-        auto globe = CCSprite::createWithSpriteFrameName("GJ_globe_001.png");
+        auto globe = CCSprite::createWithSpriteFrameName("geode.loader/globe.png");
         if (globe) {
-            globe->setScale(0.7f);
+            globe->setScale(17.f / globe->getContentHeight());
             globe->setPosition({currentX + 8.f, 15.f});
             btn->addChild(globe);
             currentX += 24.f;
@@ -104,17 +104,7 @@ void DVSRegionSelectPopup::createRegionCell(const std::string& code, const std::
         }
     }
 
-    auto label = CCLabelBMFont::create(name.c_str(), hasCyrillic(name) ? "bigFont-ru.fnt"_spr : "bigFont.fnt");
-    label->setScale(0.45f);
-    label->setAnchorPoint({0.f, 0.5f});
-    label->setPosition({currentX, 15.f});
-    label->limitLabelWidth(200.f, 0.45f, 0.1f);
-    if (isCurrent) {
-        label->setColor({255, 255, 255});
-    } else {
-        label->setColor({220, 220, 220});
-    }
-    btn->addChild(label);
+    dv::label(btn, name, currentX, 15, 13, 220, isCurrent ? ccWHITE : ccColor3B{220,220,220}, 0);
 
     if (isCurrent) {
         auto check = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png");

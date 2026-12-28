@@ -1,6 +1,20 @@
 #include "DVListLayer.hpp"
 #include "DVSRegionSelectPopup.hpp"
 
+// Vanilla dialogs create BMFont labels with a Latin-only font.
+static void translateTitle(CCNode* root, std::string_view original, const char* text) {
+    if (!dv::russian()) return;
+    auto title = findFirstChildRecursive<CCLabelBMFont>(root, [original](auto label) {
+        return original == label->getString();
+    });
+    if (title) {
+        title->setFntFile("bigFont-ru.fnt"_spr);
+        title->setString(text);
+        title->limitLabelWidth(190, dv::fontScale(8), .05f);
+        title->setColor({255, 202, 87});
+    }
+}
+
 DVSListLayer* DVSListLayer::create() {
     auto ret = new DVSListLayer();
     if (ret->init()) {
@@ -33,13 +47,10 @@ bool DVSListLayer::init() {
     bg->setZOrder(0);
     addChild(bg);
 
-    m_levelsCountLabel = CCLabelBMFont::create("", "goldFont.fnt");
-    m_levelsCountLabel->setAnchorPoint({ 1.0f, 1.0f });
-    m_levelsCountLabel->setScale(0.45f);
-    m_levelsCountLabel->setPosition({ winSize.width - 7.0f, winSize.height - 3.0f });
-    addChild(m_levelsCountLabel);
+    m_levelsCountLabel = dv::label(this, "", winSize.width - 7, winSize.height - 10, 11, 140, {255, 202, 87}, 1);
 
     m_levelList = GJListLayer::create(nullptr, "DV List", { 0, 0, 0, 180 }, 356.0f, 220.0f, 0);
+    translateTitle(m_levelList, "DV List", "Лист DV");
     m_levelList->setPosition(winSize / 2.0f - m_levelList->getContentSize() / 2.0f);
     m_levelList->setColor({ 194, 114, 62 });
     addChild(m_levelList, 5);
@@ -52,7 +63,9 @@ bool DVSListLayer::init() {
     auto searchBarBG = CCLayerColor::create({ 194, 114, 62, 255 }, 356.0f, 30.0f);
     m_searchBarMenu->addChild(searchBarBG);
 
-    m_searchBar = TextInput::create(420.0f, "Search Demons...");
+    m_searchBar = TextInput::create(420.0f, dv::tr("Название уровня или ID", "Level name or ID"), "dv-ui.fnt"_spr);
+    m_searchBar->setFontScale(dv::fontScale(16));
+    m_searchBar->setPlaceholderScale(dv::fontScale(16));
     m_searchBar->setMaxCharCount(35);
     m_searchBar->setPosition({ 165.0f, 15.0f });
     m_searchBar->setScale(0.75f);
@@ -78,6 +91,7 @@ bool DVSListLayer::init() {
         menu_selector(DVSListLayer::onRegionSelect)
     );
     m_regionButton->setPosition({ 25.0f, 25.0f });
+    m_regionButton->setID("dvs-region");
     btnsMenu->addChild(m_regionButton);
 
     m_leftButton = CCMenuItemExt::createSpriteExtraWithFrameName("GJ_arrow_03_001.png", 1.0f, [this](auto) { page(m_page - 1); });
@@ -107,7 +121,8 @@ bool DVSListLayer::init() {
     pageBtnSpr->addChild(m_pageLabel);
 
     m_pageButton = CCMenuItemExt::createSpriteExtra(pageBtnSpr, [this](auto) {
-        auto popup = SetIDPopup::create(m_page + 1, 1, (m_searchResults.size() + 9) / m_lvlsPerPage, "Go to Page", "Go", true, 1, 60.0f, false, false);
+        auto popup = SetIDPopup::create(m_page + 1, 1, (m_searchResults.size() + 9) / m_lvlsPerPage, "Go to Page", dv::tr("OK", "Go"), true, 1, 60.0f, false, false);
+        translateTitle(popup, "Go to Page", "Номер страницы");
         popup->m_delegate = this;
         popup->show();
     });
@@ -139,9 +154,9 @@ void DVSListLayer::loadList() {
         }
 
         m_levelsCache.clear();
-        auto data = value.json().ok().value();
+        auto data = value.json().unwrapOr(matjson::Value());
 
-        if (!data.contains("data") || !data["data"].contains("levels")) {
+        if (!data.contains("data") || !data["data"]["levels"].isArray()) {
             failure(204);
             return;
         }
@@ -230,7 +245,7 @@ void DVSListLayer::loadLevelsFinished(CCArray* levels, const char*, int) {
 }
 
 void DVSListLayer::loadLevelsFailed(char const* key) {
-    FLAlertLayer::create("Loading Error", "Could not load levels from Geometry Dash servers.", "OK")->show();
+    dv::Message::open(dv::tr("Не удалось загрузить уровни с серверов GD", "Could not load levels from GD servers"));
     m_loadingCircle->setVisible(false);
 }
 
@@ -242,16 +257,16 @@ void DVSListLayer::page(size_t page) {
     populateList(m_query);
 }
 
-void DVSListLayer::setupPageInfo(gd::string, const char*) {
+void DVSListLayer::setupPageInfo(std::string, const char*) {
     std::string regionPrefix = "";
     if (!m_selectedRegion.empty()) {
         regionPrefix = fmt::format("[{}] ", m_selectedRegion);
     }
     if (m_searchResults.empty()) {
-        m_levelsCountLabel->setString(fmt::format("{}0 of 0", regionPrefix).c_str());
+        m_levelsCountLabel->setText(regionPrefix + dv::tr("Ничего не найдено", "No results"));
     } else {
-        m_levelsCountLabel->setString(fmt::format("{}{} to {} of {}", regionPrefix, m_page * m_lvlsPerPage + 1,
-            std::min<size_t>(m_searchResults.size(), (m_page + 1) * m_lvlsPerPage), m_searchResults.size()).c_str());
+        m_levelsCountLabel->setText(fmt::format("{}{}–{} {} {}", regionPrefix, m_page * m_lvlsPerPage + 1,
+            std::min<size_t>(m_searchResults.size(), (m_page + 1) * m_lvlsPerPage), dv::tr("из", "of"), m_searchResults.size()));
     }
 }
 
@@ -289,9 +304,9 @@ CCNode* DVSListLayer::createRegionButtonSprite() {
     }
 
     if (m_selectedRegion.empty()) {
-        auto globe = CCSprite::createWithSpriteFrameName("GJ_globe_001.png");
+        auto globe = CCSprite::createWithSpriteFrameName("geode.loader/globe.png");
         if (globe) {
-            globe->setScale(0.7f);
+            globe->setScale(22.f / globe->getContentHeight());
             globe->setPosition({18.f, 18.f});
             container->addChild(globe);
         }
@@ -323,11 +338,7 @@ void DVSListLayer::showLoading() {
 }
 
 void DVSListLayer::failure(int code) {
-    FLAlertLayer::create(
-        fmt::format("API Error ({})", code).c_str(),
-        "Could not connect to DV Demonlist.",
-        "OK"
-    )->show();
+    dv::Message::open(fmt::format("{} ({})", dv::tr("Нет связи с листом DV", "Could not connect to DV Demonlist"), code));
     m_loadingCircle->setVisible(false);
 }
 

@@ -8,6 +8,7 @@
 #include <Geode/binding/LoadingCircle.hpp>
 #include <Geode/binding/SetIDPopup.hpp>
 #include <Geode/utils/web.hpp>
+#include "DVText.hpp"
 
 using namespace geode::prelude;
 
@@ -39,23 +40,23 @@ inline std::string getRegionFlagSprite(const std::string& regionCode) {
 struct DVRegionInfo {
     std::string code;
     std::string name;
-    std::string flagSprite;
+    std::string russianName;
 };
 
 inline const std::vector<DVRegionInfo>& getDVRegions() {
     static const std::vector<DVRegionInfo> regions = {
-        { "", "All Regions", "" },
-        { "PK", "Primorsky Krai", "Flag_of_Primorsky_Krai.png"_spr },
-        { "KHK", "Khabarovsk Krai", "Flag_of_Khabarovsk_Krai.png"_spr },
-        { "AO", "Amur Oblast", "Flag_of_Amur_Oblast.png"_spr },
-        { "RSYA", "Sakha (Yakutia)", "Flag_of_Sakha.png"_spr },
-        { "RB", "Buryatia", "Flag_of_Buryatia.png"_spr },
-        { "ZK", "Zabaykalsky Krai", "Flag_of_Zabaykalsky_Krai.png"_spr },
-        { "KK", "Kamchatka Krai", "Flag_of_Kamchatka_Krai.png"_spr },
-        { "SO", "Sakhalin Oblast", "Flag_of_Sakhalin_Oblast.png"_spr },
-        { "MO", "Magadan Oblast", "Flag_of_Magadan_Oblast.png"_spr },
-        { "JAO", "Jewish AO", "Flag_of_the_Jewish_Autonomous_Oblast.png"_spr },
-        { "CHAO", "Chukotka AO", "Flag_of_Chukotka.png"_spr },
+        { "", "All Regions", "Все регионы" },
+        { "PK", "Primorsky Krai", "Приморский край" },
+        { "KHK", "Khabarovsk Krai", "Хабаровский край" },
+        { "AO", "Amur Oblast", "Амурская область" },
+        { "RSYA", "Sakha (Yakutia)", "Республика Саха (Якутия)" },
+        { "RB", "Buryatia", "Бурятия" },
+        { "ZK", "Zabaykalsky Krai", "Забайкальский край" },
+        { "KK", "Kamchatka Krai", "Камчатский край" },
+        { "SO", "Sakhalin Oblast", "Сахалинская область" },
+        { "MO", "Magadan Oblast", "Магаданская область" },
+        { "JAO", "Jewish AO", "Еврейская автономная область" },
+        { "CHAO", "Chukotka AO", "Чукотский автономный округ" },
     };
     return regions;
 }
@@ -92,7 +93,7 @@ protected:
     GJListLayer* m_levelList;
     cocos2d::CCMenu* m_searchBarMenu;
     geode::TextInput* m_searchBar;
-    cocos2d::CCLabelBMFont* m_levelsCountLabel;
+    geode::Label* m_levelsCountLabel;
     cocos2d::CCLabelBMFont* m_pageLabel;
     CCMenuItemSpriteExtra* m_pageButton;
     CCMenuItemSpriteExtra* m_backButton;
@@ -113,7 +114,7 @@ protected:
     void populateList(const std::string& query);
     void search();
     void page(size_t page);
-    void setupPageInfo(gd::string, const char*) override;
+    void setupPageInfo(std::string, const char*) override;
     void showLoading();
     void onRegionSelect(cocos2d::CCObject* sender);
     void updateRegionButton();

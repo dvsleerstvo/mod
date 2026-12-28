@@ -40,13 +40,10 @@ bool DVSPlayersLayer::init() {
     listBg->setZOrder(-1);
     this->addChild(listBg);
 
-    auto title = CCLabelBMFont::create("DV Slayer", "chatFont.fnt");
-    title->setPosition({winSize.width / 2, winSize.height - 25.f});
-    title->setScale(0.6f);
-    this->addChild(title);
+    dv::label(this, dv::tr("Игроки DV", "DV Players"), winSize.width / 2, winSize.height - 25, 16, 300, ccWHITE);
 
     m_scrollLayer = ScrollLayer::create({340.f, 210.f});
-    m_scrollLayer->setPosition({winSize.width / 2 - 170.f, winSize.height / 2 - 105.f});
+    m_scrollLayer->setPosition(winSize / 2);
 
     m_scrollLayer->m_contentLayer->setLayout(
         ColumnLayout::create()
@@ -105,15 +102,15 @@ void DVSPlayersLayer::loadPlayers() {
 
                     if (playersResult.isOk()) {
                         for (auto& p : playersResult.unwrap()) {
-                            std::string name = p.contains("username") ? p["username"].asString().unwrapOr("Unknown") : "Unknown";
+                            std::string name = p["username"].asString().unwrapOr(dv::tr("Неизвестно", "Unknown"));
                             int rank = p.contains("rank") ? p["rank"].asInt().unwrapOr(0) : 0;
                             double score = p.contains("score") ? p["score"].asDouble().unwrapOr(0.0) : 0.0;
                             bool isOnline = p.contains("is_online") ? p["is_online"].asBool().unwrapOr(false) : false;
-                            std::string activity = p.contains("activity") ? p["activity"].asString().unwrapOr("Offline") : "Offline";
+                            std::string activity = p["activity"].asString().unwrapOr(dv::tr("В сети", "Online"));
 
                             // Получаем новые данные
                             int accountID = p.contains("gd_account_id") ? p["gd_account_id"].asInt().unwrapOr(0) : 0;
-                            std::string lastActive = p.contains("last_active") ? p["last_active"].asString().unwrapOr("Never") : "Never";
+                            std::string lastActive = p["last_active"].asString().unwrapOr(dv::tr("никогда", "never"));
 
                             createPlayerCell(name, rank, score, isOnline, activity, accountID, lastActive);
                         }
@@ -126,7 +123,7 @@ void DVSPlayersLayer::loadPlayers() {
             }
         }
 
-        FLAlertLayer::create("Error", "Could not load players list.", "OK")->show();
+        dv::Message::open(dv::tr("Не удалось загрузить список игроков", "Could not load players list"));
     });
 }
 
@@ -169,34 +166,23 @@ void DVSPlayersLayer::createPlayerCell(const std::string& name, int rank, double
     nameLbl->limitLabelWidth(120.f, 0.5f, 0.1f);
     btn->addChild(nameLbl);
 
-    auto scoreLbl = CCLabelBMFont::create(fmt::format("{:.1f} pts", score).c_str(), "chatFont.fnt");
-    scoreLbl->setPosition({45.f, 12.f});
-    scoreLbl->setAnchorPoint({0.f, 0.5f});
-    scoreLbl->setScale(0.45f);
-    scoreLbl->setColor({255, 200, 50});
-    btn->addChild(scoreLbl);
+    dv::label(btn, fmt::format("{:.1f} {}", score, dv::tr("очк.", "pts")), 45, 12, 11, 120, {255, 200, 50}, 0);
 
     std::string statusText;
     ccColor3B statusColor;
 
     if (accountID == 0) {
-        statusText = "Not Linked";
+        statusText = dv::tr("Аккаунт не привязан", "Not linked");
         statusColor = {150, 150, 150}; // Серый
     } else if (isOnline) {
         statusText = activity;
         statusColor = {100, 255, 100}; // Зеленый
     } else {
-        statusText = fmt::format("Seen: {}", lastActive);
+        statusText = fmt::format("{}: {}", dv::tr("Был в сети", "Seen"), lastActive);
         statusColor = {150, 150, 150}; // Серый
     }
 
-    auto actLbl = CCLabelBMFont::create(statusText.c_str(), "chatFont.fnt");
-    actLbl->setPosition({330.f, 20.f});
-    actLbl->setAnchorPoint({1.f, 0.5f});
-    actLbl->setScale(0.5f);
-    actLbl->limitLabelWidth(140.f, 0.5f, 0.1f);
-    actLbl->setColor(statusColor);
-    btn->addChild(actLbl);
+    dv::label(btn, statusText, 330, 20, 12, 140, statusColor, 1);
 
     m_scrollLayer->m_contentLayer->addChild(cell);
 }
@@ -211,7 +197,7 @@ void DVSPlayersLayer::onPlayerClick(CCObject* sender) {
         ProfilePage::create(accountID, false)->show();
     } else {
         // Если аккаунт не привязан
-        FLAlertLayer::create("DV Slayer", "This player hasn't linked their GD account yet.", "OK")->show();
+        dv::noProfile();
     }
 }
 

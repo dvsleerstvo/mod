@@ -3,54 +3,40 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
-#include <Geode/binding/LoadingCircle.hpp>
 #include <Geode/utils/web.hpp>
-#include "DVListLayer.hpp"
 
 using namespace geode::prelude;
 
-class DVSLevelPopup : public geode::Popup {
+class DVSLevelPopup : public Popup {
 public:
     static DVSLevelPopup* create(int gdLevelId);
 
-protected:
+private:
     int m_gdLevelId = 0;
-    std::string m_device = "PC";
-    std::string m_cachedName = "";
-    std::string m_cachedCreator = "";
-    std::string m_cachedVerifier = "";
+    bool m_mobile = false;
     TaskHolder<web::WebResponse> m_listener;
-    
-    LoadingCircle* m_loadingCircle = nullptr;
-    ScrollLayer* m_scrollLayer = nullptr;
-    CCScale9Sprite* m_scrollBg = nullptr;
-    CCScale9Sprite* m_infoBarBg = nullptr;
-    
-    CCNode* m_titleContainer = nullptr;
-    CCSprite* m_trophySprite = nullptr;
-    CCLabelBMFont* m_rankLabel = nullptr;
-    CCLabelBMFont* m_titleLabel = nullptr;
-    CCLabelBMFont* m_creatorLabel = nullptr;
-    CCLabelBMFont* m_statusLabel = nullptr;
-    
-    CCNode* m_statsContainer = nullptr;
-    CCLabelBMFont* m_reqLabel = nullptr;
-    CCLabelBMFont* m_pointsLabel = nullptr;
-    CCNode* m_enjoymentNode = nullptr;
-    CCSprite* m_enjoymentStar = nullptr;
-    CCLabelBMFont* m_enjoymentLabel = nullptr;
-    CCLabelBMFont* m_emptyVictorsLabel = nullptr;
-    
-    CCMenuItemToggler* m_deviceToggler = nullptr;
+    Label* m_name = nullptr;
+    Label* m_creator = nullptr;
+    Label* m_rank = nullptr;
+    Label* m_summary = nullptr;
+    Label* m_status = nullptr;
+    Label* m_requirement = nullptr;
+    Label* m_points = nullptr;
+    Label* m_rating = nullptr;
+    CCNode* m_retry = nullptr;
+    ScrollLayer* m_scroll = nullptr;
+
+    struct Tab {
+        NineSlice* bg;
+        CCSprite* icon;
+        Label* text;
+        void select(bool active);
+    };
+    Tab m_pcTab{}, m_mobileTab{};
 
     bool init(int gdLevelId);
+    Tab makeTab(bool mobile);
     void loadLevelData();
     void updateUI(const matjson::Value& data);
-    void populateVictors(const matjson::Value& victorsArray);
-    void createVictorCell(const matjson::Value& victor);
-
-    void onDeviceToggle(CCObject* sender);
-    void onWebClick(CCObject* sender);
-    void onPlayerClick(CCObject* sender);
-    void onVideoClick(CCObject* sender);
+    void addRecord(const matjson::Value& record, size_t index);
 };
