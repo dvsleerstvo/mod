@@ -26,16 +26,11 @@ private:
     CCNode* m_retry = nullptr;
     ScrollLayer* m_scroll = nullptr;
 
-    struct Tab {
-        NineSlice* bg;
-        CCSprite* icon;
-        Label* text;
-        void select(bool active);
-    };
-    Tab m_pcTab{}, m_mobileTab{};
+    ButtonSprite* m_pcTab = nullptr;
+    ButtonSprite* m_mobileTab = nullptr;
 
     bool init(int gdLevelId);
-    Tab makeTab(bool mobile);
+    ButtonSprite* makeTab(bool mobile);
     void loadLevelData();
     void updateUI(const matjson::Value& data);
     void addRecord(const matjson::Value& record, size_t index);

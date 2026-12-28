@@ -25,14 +25,11 @@
 	"resources": {
 		"sprites": [
 			"resources/Flag_*.png",
-			"resources/top.png",
-			"resources/dv-*.png"
+			"resources/top.png"
 		],
 		"files": [
-			"resources/UFL.txt",
 			"resources/*.fnt",
-			"resources/bigFont-ru.png",
-			"resources/ui-atlas.png"
+			"resources/bigFont-ru.png"
 		]
 	},
 	"links": {

@@ -10,7 +10,7 @@ static void translateTitle(CCNode* root, std::string_view original, const char* 
     if (title) {
         title->setFntFile("bigFont-ru.fnt"_spr);
         title->setString(text);
-        title->limitLabelWidth(190, dv::fontScale(8), .05f);
+        title->limitLabelWidth(190, dv::bigScale(.67f), .05f);
         title->setColor({255, 202, 87});
     }
 }
@@ -63,9 +63,9 @@ bool DVSListLayer::init() {
     auto searchBarBG = CCLayerColor::create({ 194, 114, 62, 255 }, 356.0f, 30.0f);
     m_searchBarMenu->addChild(searchBarBG);
 
-    m_searchBar = TextInput::create(420.0f, dv::tr("Название уровня или ID", "Level name or ID"), "dv-ui.fnt"_spr);
-    m_searchBar->setFontScale(dv::fontScale(16));
-    m_searchBar->setPlaceholderScale(dv::fontScale(16));
+    m_searchBar = TextInput::create(420.0f, dv::tr("Название уровня или ID", "Level name or ID"), "bigFont-ru.fnt"_spr);
+    m_searchBar->setFontScale(dv::bigScale(.54f));
+    m_searchBar->setPlaceholderScale(dv::bigScale(.5f));
     m_searchBar->setMaxCharCount(35);
     m_searchBar->setPosition({ 165.0f, 15.0f });
     m_searchBar->setScale(0.75f);

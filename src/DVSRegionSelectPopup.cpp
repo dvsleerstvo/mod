@@ -17,7 +17,8 @@ bool DVSRegionSelectPopup::init(const std::string& currentRegion, std::function<
     m_currentRegion = currentRegion;
     m_onSelect = onSelect;
     this->setID("DVSRegionSelectPopup");
-    setTitle(dv::tr("Выберите регион", "Select Region"), "dv-ui.fnt"_spr, dv::fontScale(16));
+    setTitle(dv::tr("Выберите регион", "Select Region"), "bigFont-ru.fnt"_spr, dv::bigScale(.65f));
+    m_title->setColor({255, 222, 90});
 
     auto winSize = m_size;
 
@@ -104,7 +105,7 @@ void DVSRegionSelectPopup::createRegionCell(const std::string& code, const std::
         }
     }
 
-    dv::label(btn, name, currentX, 15, 13, 220, isCurrent ? ccWHITE : ccColor3B{220,220,220}, 0);
+    dv::big(btn, name, currentX, 15, .43f, 230, isCurrent ? ccWHITE : ccColor3B{220,220,220}, 0);
 
     if (isCurrent) {
         auto check = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png");

@@ -76,7 +76,8 @@ class $modify(MyLevelInfoLayer, LevelInfoLayer) {
                         ? jsonVal["real_db_place"].asInt().unwrapOr(0)
                         : 0;
 
-                if (displayPlace > 0) {
+                // The lookup returns only the PC rank, even for mobile levels.
+                if (displayPlace > 0 || m_fields->m_realDbPlace > 0) {
                   found = true;
                   if (auto menu = this->getChildByID("dvs-list-menu")) {
                     if (auto btn = static_cast<CCMenuItemSpriteExtra *>(
@@ -85,8 +86,7 @@ class $modify(MyLevelInfoLayer, LevelInfoLayer) {
                               btn->getChildByID("dvs-btn-container")) {
                         if (auto lbl = static_cast<CCLabelBMFont *>(
                                 container->getChildByID("dvs-rank-label"))) {
-                          lbl->setString(
-                              fmt::format("{}", displayPlace).c_str());
+                          lbl->setString(displayPlace > 0 ? std::to_string(displayPlace).c_str() : "DV");
                           container->updateLayout();
                         }
                       }
