@@ -1,7 +1,6 @@
 #include "DVSLevelPopup.hpp"
 #include "DVListLayer.hpp"
 #include <Geode/binding/ButtonSprite.hpp>
-#include <Geode/binding/GJCommentListLayer.hpp>
 #include <Geode/binding/ProfilePage.hpp>
 
 namespace {
@@ -109,8 +108,11 @@ bool DVSLevelPopup::init(int gdLevelId) {
 
     big(m_mainLayer, tr("Рекорды", "Records"), 20, 181, .46f, 100, gold, 0);
     m_summary = label(m_mainLayer, "", 390, 181, 12, 258, ccWHITE, 1);
-    auto list = GJCommentListLayer::create(nullptr, "", {0, 0, 0, 65}, listWidth, listHeight + 18, false);
-    list->setPosition({20, 39});
+    auto list = NineSlice::create("GJ_square02.png");
+    list->setContentSize({listWidth + 12, listHeight + 22});
+    list->setPosition({205, 104});
+    list->setColor(ccBLACK);
+    list->setOpacity(90);
     m_mainLayer->addChild(list);
     big(m_mainLayer, tr("Игрок", "Player"), 32, 160, .32f, 105, gold, 0);
     big(m_mainLayer, tr("Попытки", "Attempts"), 199, 160, .32f, 65, gold);
@@ -219,8 +221,8 @@ void DVSLevelPopup::addRecord(const matjson::Value& record, size_t index) {
     auto content = m_scroll->m_contentLayer;
     cell->setPosition({0, content->getContentHeight() - (index + 1) * rowHeight});
     content->addChild(cell);
-    auto bg = CCLayerColor::create(index % 2 ? ccColor4B{161, 88, 44, 255} : ccColor4B{194, 114, 62, 255}, listWidth - 4, rowHeight - 1);
-    bg->setPosition({2, 1});
+    auto bg = CCLayerColor::create(index % 2 ? ccColor4B{161, 88, 44, 255} : ccColor4B{194, 114, 62, 255}, listWidth, rowHeight - 1);
+    bg->setPosition({0, 1});
     cell->addChild(bg);
     auto menu = CCMenu::create();
     menu->setPosition({0, 0});
