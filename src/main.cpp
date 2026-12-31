@@ -1,4 +1,5 @@
 #include "DVListLayer.hpp"
+#include "DVPopupUI.hpp"
 #include "DVSLevelPopup.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
@@ -9,7 +10,7 @@ using namespace geode::prelude;
 class $modify(MyLevelInfoLayer, LevelInfoLayer) {
   struct Fields {
     TaskHolder<web::WebResponse> m_listener;
-    int m_realDbPlace = 0;
+    TaskHolder<web::WebResponse> m_mobileLookup;
     int m_gdLevelId = 0;
   };
 
@@ -18,31 +19,65 @@ class $modify(MyLevelInfoLayer, LevelInfoLayer) {
       return false;
 
     m_fields->m_gdLevelId = level->m_levelID.value();
+    if (m_fields->m_gdLevelId <= 0) return true;
 
-    auto trophy = CCSprite::create("top.png"_spr);
-    trophy->setScale(0.45f);
+    auto url = fmt::format("{}/api/level/{}/", BASE_URL, m_fields->m_gdLevelId);
+    m_fields->m_listener.spawn(web::WebRequest().get(url), [this](web::WebResponse res) {
+      if (!res.ok()) return;
+      auto json = res.json();
+      if (!json || !json.unwrap().isObject()) return;
+      auto const& data = json.unwrap();
+      if (!data["success"].asBool().unwrapOr(false) ||
+          data["level_id"].asInt().unwrapOr(0) != m_fields->m_gdLevelId) return;
 
-    auto label = CCLabelBMFont::create("...", "goldFont.fnt");
-    label->setScale(0.5f);
-    label->setID("dvs-rank-label");
+      // Only the PC rank is clear-based here. real_db_place is a catalog position.
+      int pcRank = data["place"].asInt().unwrapOr(0);
+      if (pcRank > 0) showDVBadge(pcRank, 0);
+      checkMobileClears(pcRank);
+    });
+    return true;
+  }
 
+  void checkMobileClears(int pcRank) {
+    auto url = fmt::format("{}/api/v2/levels/{}/?device=Mobile", BASE_URL, m_fields->m_gdLevelId);
+    m_fields->m_mobileLookup.spawn(web::WebRequest().get(url), [this, pcRank](web::WebResponse res) {
+      if (!res.ok()) return;
+      auto json = res.json();
+      if (!json || !json.unwrap().isObject()) return;
+      auto const& data = json.unwrap();
+      if (data["level_id"].asInt().unwrapOr(0) != m_fields->m_gdLevelId) return;
+      auto const& records = data["victors"];
+      if (!records.isArray()) return;
+      for (size_t i = 0; i < records.size(); ++i) {
+        if (records[i]["progress"].asInt().unwrapOr(0) == 100) {
+          int mobileRank = data["rank"].asInt().unwrapOr(0);
+          if (mobileRank > 0 || pcRank <= 0) showDVBadge(pcRank, mobileRank);
+          return;
+        }
+      }
+    });
+  }
+
+  void showDVBadge(int pcRank, int mobileRank) {
+    auto badge = dv::popup::rankBadge(pcRank, mobileRank);
+    badge->setScale(.62f);
+    badge->setAnchorPoint({.5f, .5f});
+    badge->setPosition({32.25f, 9.f});
+    if (auto existing = getChildByIDRecursive("dvs-btn-container")) {
+      existing->removeAllChildren();
+      existing->addChild(badge);
+      return;
+    }
     auto btnContainer = CCNode::create();
     btnContainer->setID("dvs-btn-container");
-    btnContainer->addChild(trophy);
-    btnContainer->addChild(label);
+    btnContainer->setContentSize({64.5f, 18.f});
+    btnContainer->addChild(badge);
 
-    btnContainer->setLayout(RowLayout::create()
-                                ->setGap(0.f)
-                                ->setAutoScale(false)
-                                ->setAutoGrowAxis(true)
-                                ->setAxisAlignment(AxisAlignment::Center)
-                                ->setCrossAxisAlignment(AxisAlignment::Center));
-    btnContainer->updateLayout();
-
-    auto btn = CCMenuItemSpriteExtra::create(
-        btnContainer, this, menu_selector(MyLevelInfoLayer::onDVlistClick));
+    auto btn = CCMenuItemExt::createSpriteExtra(btnContainer, [id = m_fields->m_gdLevelId, mobile = pcRank <= 0](auto) {
+      if (auto popup = DVSLevelPopup::create(id, mobile)) popup->show();
+    });
     btn->setID("dvs-btn");
-    btn->setEnabled(false);
+    btn->m_scaleMultiplier = 1.02f;
 
     auto winSize = CCDirector::get()->getWinSize();
     btn->setPosition(
@@ -54,64 +89,6 @@ class $modify(MyLevelInfoLayer, LevelInfoLayer) {
     menu->addChild(btn);
 
     this->addChild(menu);
-
-    std::string url =
-        fmt::format("{}/api/level/{}", BASE_URL, m_fields->m_gdLevelId);
-
-    m_fields->m_listener.spawn(
-        web::WebRequest().get(url), [this](web::WebResponse res) {
-          bool found = false;
-
-          if (res.ok()) {
-            auto jsonRes = res.json();
-            if (jsonRes.isOk() && jsonRes.unwrap().isObject()) {
-              auto jsonVal = jsonRes.unwrap();
-              if (jsonVal.contains("success") &&
-                  jsonVal["success"].asBool().unwrapOr(false)) {
-                int displayPlace = jsonVal.contains("place")
-                                       ? jsonVal["place"].asInt().unwrapOr(0)
-                                       : 0;
-                m_fields->m_realDbPlace =
-                    jsonVal.contains("real_db_place")
-                        ? jsonVal["real_db_place"].asInt().unwrapOr(0)
-                        : 0;
-
-                // The lookup returns only the PC rank, even for mobile levels.
-                if (displayPlace > 0 || m_fields->m_realDbPlace > 0) {
-                  found = true;
-                  if (auto menu = this->getChildByID("dvs-list-menu")) {
-                    if (auto btn = static_cast<CCMenuItemSpriteExtra *>(
-                            menu->getChildByID("dvs-btn"))) {
-                      if (auto container =
-                              btn->getChildByID("dvs-btn-container")) {
-                        if (auto lbl = static_cast<CCLabelBMFont *>(
-                                container->getChildByID("dvs-rank-label"))) {
-                          lbl->setString(displayPlace > 0 ? std::to_string(displayPlace).c_str() : "DV");
-                          container->updateLayout();
-                        }
-                      }
-                      btn->setEnabled(true);
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          if (!found) {
-            if (auto menu = this->getChildByID("dvs-list-menu")) {
-              menu->removeFromParent();
-            }
-          }
-        });
-
-    return true;
-  }
-
-  void onDVlistClick(CCObject *sender) {
-    if (m_fields->m_gdLevelId > 0) {
-      DVSLevelPopup::create(m_fields->m_gdLevelId)->show();
-    }
   }
 };
 

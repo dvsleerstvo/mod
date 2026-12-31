@@ -1,69 +1,23 @@
 #include "DVSLevelPopup.hpp"
 #include "DVListLayer.hpp"
-#include <Geode/binding/ButtonSprite.hpp>
-#include <Geode/binding/ProfilePage.hpp>
+#include "DVPopupUI.hpp"
+#include "DVSPlayerPopup.hpp"
+#include <Geode/binding/LevelInfoLayer.hpp>
+
+using namespace dv::popup;
 
 namespace {
-    using dv::big;
-    using dv::label;
-    using dv::tr;
-    constexpr ccColor3B gold{255, 220, 60}, green{120, 255, 100}, blue{100, 235, 255};
-    constexpr float rowHeight = 28.f;
-    constexpr float listWidth = 370.f;
-    constexpr float listHeight = 112.f;
-
-    CCSprite* icon(CCNode* parent, const char* frame, float x, float y, float height) {
-        auto sprite = CCSprite::createWithSpriteFrameName(frame);
-        sprite->setScale(height / sprite->getContentHeight());
-        sprite->setPosition({x, y});
-        parent->addChild(sprite);
-        return sprite;
-    }
-
-    CCMenuItemSpriteExtra* button(CCMenu* menu, CCNode* image, const char* id, float x, float y, auto callback) {
-        auto btn = CCMenuItemExt::createSpriteExtra(image, std::move(callback));
-        btn->setID(id);
-        btn->setPosition({x, y});
-        menu->addChild(btn);
-        return btn;
-    }
-
-    ButtonSprite* caption(const char* text, int width, const char* bg = "GJ_button_01.png") {
-        auto spr = ButtonSprite::create(text, width, true, "bigFont-ru.fnt"_spr, bg, 30, dv::bigScale(.55f));
-        spr->setScale(.75f);
-        return spr;
-    }
-
     Label* metric(CCNode* parent, float x, const char* frame, const char* title, ccColor3B color) {
         icon(parent, frame, x - 42, 213, 21);
         big(parent, title, x + 12, 222, .31f, 85);
         return big(parent, "-", x + 12, 206, .47f, 86, color);
     }
-
-    // Decimal fields from the API can be JSON strings as well as numbers.
-    double number(const matjson::Value& value, double fallback = 0) {
-        if (value.isNumber()) return value.asDouble().unwrapOr(fallback);
-        if (value.isString()) return numFromString<double>(value.asString().unwrapOr("")).unwrapOr(fallback);
-        return fallback;
-    }
-
-    std::string decimal(double value) {
-        if (value < 0) return "-";
-        auto text = fmt::format("{:.1f}", value);
-        if (dv::russian()) std::replace(text.begin(), text.end(), '.', ',');
-        return text;
-    }
-
-    ccColor3B ratingColor(double rating) {
-        if (rating < 0) return ccWHITE;
-        if (rating < 5) return {255, 125, 125};
-        return rating < 7.5 ? gold : green;
-    }
 }
 
-DVSLevelPopup* DVSLevelPopup::create(int gdLevelId) {
+DVSLevelPopup* DVSLevelPopup::create(int gdLevelId, bool mobile, bool fromProfile) {
     auto ret = new DVSLevelPopup();
-    if (ret->init(gdLevelId)) {
+    ret->m_mobile = mobile;
+    if (ret->init(gdLevelId, fromProfile)) {
         ret->autorelease();
         return ret;
     }
@@ -71,7 +25,7 @@ DVSLevelPopup* DVSLevelPopup::create(int gdLevelId) {
     return nullptr;
 }
 
-bool DVSLevelPopup::init(int gdLevelId) {
+bool DVSLevelPopup::init(int gdLevelId, bool fromProfile) {
     if (!Popup::init(410, 286)) return false;
     m_gdLevelId = gdLevelId;
     setID("DVSLevelPopup");
@@ -87,14 +41,10 @@ bool DVSLevelPopup::init(int gdLevelId) {
     m_name = big(m_mainLayer, tr("Загрузка...", "Loading..."), 205, 264, .76f, 220);
     m_name->setID("dvs-level-name");
     m_creator = label(m_mainLayer, "", 205, 244, 12, 250, {255, 240, 165});
-    auto copy = CCSprite::createWithSpriteFrameName("threadBtn_copy_001.png");
-    copy->setScale(24 / copy->getContentHeight());
-    button(m_buttonMenu, copy, "dvs-copy-id", 383, 260, [this](auto) {
-        bool ok = clipboard::write(std::to_string(m_gdLevelId));
-        auto notice = label(m_mainLayer, ok ? tr("ID скопирован", "ID copied") : tr("Ошибка", "Copy failed"),
-            365, 240, 10, 65, ok ? green : ccWHITE);
-        notice->runAction(CCSequence::create(CCDelayTime::create(1.2f), CCRemoveSelf::create(), nullptr));
-    });
+    if (fromProfile && gdLevelId > 0) {
+        m_openLevel = button(m_buttonMenu, caption(tr("К уровню", "Go to Level"), 84),
+            "dvs-open-level", 359, 259, [this](auto) { openLevel(); });
+    }
 
     auto bar = NineSlice::create("GJ_square02.png");
     bar->setContentSize({382, 41});
@@ -114,7 +64,8 @@ bool DVSLevelPopup::init(int gdLevelId) {
     list->setColor(ccBLACK);
     list->setOpacity(90);
     m_mainLayer->addChild(list);
-    big(m_mainLayer, tr("Игрок", "Player"), 32, 160, .32f, 105, gold, 0);
+    auto playerHeader = big(m_mainLayer, tr("Игрок", "Player"), 32, 160, dv::russian() ? .35f : .32f, 105, gold, 0);
+    if (dv::russian()) playerHeader->setExtraKerning(1.f);
     big(m_mainLayer, tr("Попытки", "Attempts"), 199, 160, .32f, 65, gold);
     big(m_mainLayer, tr("Оценка", "Rating"), 260, 160, .32f, 52, gold);
     big(m_mainLayer, tr("Прогресс", "Progress"), 322, 160, .32f, 65, gold);
@@ -137,8 +88,65 @@ bool DVSLevelPopup::init(int gdLevelId) {
     return true;
 }
 
+void DVSLevelPopup::openLevel() {
+    if (!m_searchKey.empty()) return;
+    auto manager = GameLevelManager::get();
+    auto search = GJSearchObject::create(SearchType::Type26, std::to_string(m_gdLevelId));
+    m_searchKey = search->getKey();
+    m_openLevel->setEnabled(false);
+    static_cast<ButtonSprite*>(m_openLevel->getNormalImage())->setString("...");
+    // The browser beneath the profile may still own the game's single delegate.
+    m_previousDelegate = manager->m_levelManagerDelegate;
+    manager->m_levelManagerDelegate = this;
+    scheduleOnce(schedule_selector(DVSLevelPopup::lookupTimedOut), 15.f);
+    manager->getOnlineLevels(search);
+}
+
+void DVSLevelPopup::endLookup() {
+    if (m_searchKey.empty()) return;
+    unschedule(schedule_selector(DVSLevelPopup::lookupTimedOut));
+    auto manager = GameLevelManager::get();
+    if (manager->m_levelManagerDelegate == this) manager->m_levelManagerDelegate = m_previousDelegate;
+    m_previousDelegate = nullptr;
+    m_searchKey.clear();
+    m_openLevel->setEnabled(true);
+    static_cast<ButtonSprite*>(m_openLevel->getNormalImage())->setString(tr("К уровню", "Go to Level"));
+}
+
+void DVSLevelPopup::onExit() {
+    endLookup();
+    Popup::onExit();
+}
+
+void DVSLevelPopup::lookupTimedOut(float) {
+    endLookup();
+    dv::Message::open(tr("Не удалось загрузить уровень из GD", "Could not load the level from GD"));
+}
+
+void DVSLevelPopup::loadLevelsFailed(const char* key, int type) {
+    if (key && key == m_searchKey) lookupTimedOut(0);
+    else if (m_previousDelegate) m_previousDelegate->loadLevelsFailed(key, type);
+}
+
+void DVSLevelPopup::loadLevelsFinished(CCArray* levels, const char* key, int type) {
+    if (!key || key != m_searchKey) {
+        if (m_previousDelegate) m_previousDelegate->loadLevelsFinished(levels, key, type);
+        return;
+    }
+    endLookup();
+    if (levels) {
+        for (auto level : CCArrayExt<GJGameLevel*>(levels)) {
+            if (level->m_levelID.value() != m_gdLevelId) continue;
+            auto scene = LevelInfoLayer::scene(level, false);
+            CCDirector::get()->pushScene(CCTransitionFade::create(.5f, scene));
+            return;
+        }
+    }
+    dv::Message::open(tr("Уровень не найден в GD", "Level not found in GD"));
+}
+
 ButtonSprite* DVSLevelPopup::makeTab(bool mobile) {
-    auto tab = caption(mobile ? tr("Телефон", "Mobile") : tr("ПК", "PC"), mobile ? 100 : 56);
+    auto tab = caption(mobile ? tr("Мобайл", "Mobile") : tr("ПК", "PC"), mobile ? 100 : 56);
     button(m_buttonMenu, tab, mobile ? "dvs-mobile" : "dvs-pc", mobile ? 120 : 44, 20,
         [this, mobile](auto) {
             if (m_mobile == mobile) return;
@@ -181,7 +189,7 @@ void DVSLevelPopup::updateUI(const matjson::Value& data) {
     m_creator->setText(fmt::format("{}: {}  •  {}: {}", tr("Автор", "By"), data["creator"].asString().unwrapOr("-"),
         tr("Проверил", "Verifier"), data["verifier"].asString().unwrapOr("-")));
     int rank = number(data["rank"]);
-    if (rank > 0) m_rank->setText(fmt::format("#{}", rank));
+    if (rank > 0) m_rank->setText(std::to_string(rank));
     auto const& records = data["victors"];
     size_t total = records.size();
     size_t clears = 0;
@@ -214,7 +222,6 @@ void DVSLevelPopup::addRecord(const matjson::Value& record, size_t index) {
     auto const& user = record["username_detail"];
     auto name = user["username"].asString().unwrapOr(tr("Неизвестно", "Unknown"));
     auto flag = getRegionFlagSprite(user["region"].asString().unwrapOr(""));
-    int account = number(user["gd_account_id"]);
     bool first = record["is_first_victor"].asBool().unwrapOr(false);
     auto cell = CCNode::create();
     cell->setContentSize({listWidth, rowHeight});
@@ -233,8 +240,7 @@ void DVSLevelPopup::addRecord(const matjson::Value& record, size_t index) {
     if (!flag.empty()) {
         auto sprite = CCSprite::create(flag.c_str());
         sprite->setScale(std::min(19.f / sprite->getContentWidth(), 13.f / sprite->getContentHeight()));
-        sprite->setPosition({18, 14});
-        player->addChild(sprite);
+        addRegionFlag(player, sprite, {18, 14});
         x += 24;
     }
     if (first) {
@@ -242,20 +248,15 @@ void DVSLevelPopup::addRecord(const matjson::Value& record, size_t index) {
         x += 18;
     }
     big(player, name, x, 14, .43f, 144 - x, first ? gold : ccWHITE, 0);
-    button(menu, player, "dvs-profile", 72, 14, [account](auto) {
-        if (account > 0) ProfilePage::create(account, false)->show();
-        else dv::noProfile();
+    auto profile = button(menu, player, "dvs-profile", 72, 14, [user, mobile = m_mobile](auto) {
+        dv::openPlayer(user, mobile);
     });
+    profile->setEnabled(number(user["id"]) > 0);
     int attempts = number(record["attempts"]);
     label(cell, attempts > 0 ? std::to_string(attempts) : "-", 179, 14, 12, 61, ccWHITE);
     int rating = number(record["enjoyment"], -1);
     big(cell, rating >= 0 ? fmt::format("{}/10", rating) : "-", 240, 14, .36f, 50, ratingColor(rating));
     int progress = number(record["progress"], -1);
     big(cell, progress < 0 ? "-" : fmt::format("{}%", progress), 302, 14, .45f, 57, progress == 100 ? green : blue);
-    auto video = record["youtube"].asString().unwrapOr("");
-    if (video.starts_with("https://") || video.starts_with("http://")) {
-        auto yt = CCSprite::createWithSpriteFrameName("gj_ytIcon_001.png");
-        yt->setScale(17 / yt->getContentHeight());
-        button(menu, yt, "dvs-video", 347, 14, [video](auto) { web::openLinkInBrowser(video); });
-    }
+    videoButton(menu, record["youtube"], "dvs-video", 347, 14);
 }

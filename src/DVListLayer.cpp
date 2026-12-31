@@ -1,5 +1,32 @@
 #include "DVListLayer.hpp"
+#include "DVActivityFeed.hpp"
 #include "DVSRegionSelectPopup.hpp"
+#include "DVRankings.hpp"
+#include "DVPopupUI.hpp"
+#include <Geode/binding/LevelCell.hpp>
+#include <unordered_map>
+
+namespace {
+    // GD recycles cells while scrolling. Keep the rank tied to the level, not the visible row.
+    class RankedLevels : public CustomListView {
+    public:
+        std::unordered_map<int, int> places;
+
+        void loadCell(TableViewCell* cell, int index) override {
+            CustomListView::loadCell(cell, index);
+            if (auto old = cell->getChildByID("dvs-list-rank")) old->removeFromParent();
+            auto level = static_cast<LevelCell*>(cell)->m_level;
+            if (!level) return;
+            auto it = places.find(level->m_levelID.value());
+            if (it == places.end()) return;
+            auto rank = CCLabelBMFont::create(std::to_string(it->second).c_str(), "goldFont.fnt");
+            rank->setID("dvs-list-rank");
+            rank->setScale(.58f);
+            rank->setPosition({314, 74});
+            cell->addChild(rank, 5);
+        }
+    };
+}
 
 // Vanilla dialogs create BMFont labels with a Latin-only font.
 static void translateTitle(CCNode* root, std::string_view original, const char* text) {
@@ -47,10 +74,14 @@ bool DVSListLayer::init() {
     bg->setZOrder(0);
     addChild(bg);
 
-    m_levelsCountLabel = dv::label(this, "", winSize.width - 7, winSize.height - 10, 11, 140, {255, 202, 87}, 1);
+    m_levelsCountLabel = Label::create("", "goldFont.fnt");
+    m_levelsCountLabel->setAnchorPoint({1, .5f});
+    m_levelsCountLabel->setPosition({winSize.width - 8, winSize.height - 10});
+    m_levelsCountLabel->setLimitLabelWidth(140, .5f, .1f);
+    addChild(m_levelsCountLabel);
 
-    m_levelList = GJListLayer::create(nullptr, "DV List", { 0, 0, 0, 180 }, 356.0f, 220.0f, 0);
-    translateTitle(m_levelList, "DV List", "Лист DV");
+    m_levelList = GJListLayer::create(nullptr, "DV LIST", { 0, 0, 0, 180 }, 356.0f, 220.0f, 0);
+    translateTitle(m_levelList, "DV LIST", "ДВ ЛИСТ");
     m_levelList->setPosition(winSize / 2.0f - m_levelList->getContentSize() / 2.0f);
     m_levelList->setColor({ 194, 114, 62 });
     addChild(m_levelList, 5);
@@ -63,17 +94,24 @@ bool DVSListLayer::init() {
     auto searchBarBG = CCLayerColor::create({ 194, 114, 62, 255 }, 356.0f, 30.0f);
     m_searchBarMenu->addChild(searchBarBG);
 
-    m_searchBar = TextInput::create(420.0f, dv::tr("Название уровня или ID", "Level name or ID"), "bigFont-ru.fnt"_spr);
+    m_searchBar = TextInput::create(244.0f, dv::tr("Название уровня или ID", "Level name or ID"), "bigFont-ru.fnt"_spr);
     m_searchBar->setFontScale(dv::bigScale(.54f));
     m_searchBar->setPlaceholderScale(dv::bigScale(.5f));
     m_searchBar->setMaxCharCount(35);
-    m_searchBar->setPosition({ 165.0f, 15.0f });
+    m_searchBar->setPosition({ 100.0f, 15.0f });
     m_searchBar->setScale(0.75f);
     m_searchBarMenu->addChild(m_searchBar);
 
     auto searchBtn = CCMenuItemExt::createSpriteExtraWithFrameName("gj_findBtn_001.png", 0.7f, [this](auto) { search(); });
-    searchBtn->setPosition({ m_searchBarMenu->getContentWidth() - searchBtn->getContentWidth() * searchBtn->getScaleX() / 2.0f - 6.0f, 15.0f});
+    searchBtn->setPosition({ 207, 15 });
+    searchBtn->setID("dvs-list-find");
+    searchBtn->m_scaleMultiplier = 1.02f;
     m_searchBarMenu->addChild(searchBtn);
+
+    m_pc = dv::popup::caption(dv::tr("ПК", "PC"), 42);
+    m_phone = dv::popup::caption(dv::tr("Мобайл", "Mobile"), 85, "GJ_button_04.png");
+    dv::popup::button(m_searchBarMenu, m_pc, "dvs-list-pc", 245, 15, [this](auto) { selectDevice(false); });
+    dv::popup::button(m_searchBarMenu, m_phone, "dvs-list-mobile", 309, 15, [this](auto) { selectDevice(true); });
 
     auto btnsMenu = CCMenu::create();
     btnsMenu->setPosition({ 0.0f, 0.0f });
@@ -94,6 +132,17 @@ bool DVSListLayer::init() {
     m_regionButton->setID("dvs-region");
     btnsMenu->addChild(m_regionButton);
 
+    auto rankings = CircleButtonSprite::createWithSprite("top.png"_spr);
+    rankings->getTopNode()->setScale(1.1f);
+    rankings->setScale(.8f);
+    dv::popup::button(btnsMenu, rankings, "dvs-rankings", 25, 68,
+        [this](auto) { dv::openRankings(m_selectedRegion, m_mobile); });
+
+    auto feed = CircleButtonSprite::createWithSpriteFrameName("GJ_sRecentIcon_001.png");
+    feed->setScale(.8f);
+    dv::popup::button(btnsMenu, feed, "dvs-feed", 25, 111,
+        [](auto) { dv::openActivityFeed(); });
+
     m_leftButton = CCMenuItemExt::createSpriteExtraWithFrameName("GJ_arrow_03_001.png", 1.0f, [this](auto) { page(m_page - 1); });
     m_leftButton->setPosition({ 24.0f, winSize.height / 2.0f });
     btnsMenu->addChild(m_leftButton);
@@ -101,12 +150,15 @@ bool DVSListLayer::init() {
     auto rightBtnSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
     rightBtnSpr->setFlipX(true);
     m_rightButton = CCMenuItemExt::createSpriteExtra(rightBtnSpr, [this](auto) { page(m_page + 1); });
+    m_rightButton->setID("dvs-list-next");
     m_rightButton->setPosition({ winSize.width - 24.0f, winSize.height / 2.0f });
     btnsMenu->addChild(m_rightButton);
 
     auto refreshBtnSpr = CCSprite::createWithSpriteFrameName("GJ_updateBtn_001.png");
     auto refreshButton = CCMenuItemExt::createSpriteExtra(refreshBtnSpr, [this](auto) {
         m_searchBar->setString("");
+        m_query.clear();
+        m_page = 0;
         showLoading();
         loadList();
     });
@@ -141,38 +193,57 @@ bool DVSListLayer::init() {
     return true;
 }
 
-void DVSListLayer::loadList() {
-    std::string url = m_selectedRegion.empty()
-        ? fmt::format("{}/api/levels/", BASE_URL)
-        : fmt::format("{}/api/levels/?region={}", BASE_URL, m_selectedRegion);
+void DVSListLayer::selectDevice(bool mobile) {
+    if (m_mobile == mobile) return;
+    m_mobile = mobile;
+    m_pc->updateBGImage(mobile ? "GJ_button_04.png" : "GJ_button_01.png");
+    m_phone->updateBGImage(mobile ? "GJ_button_01.png" : "GJ_button_04.png");
+    m_searchBar->unfocus();
+    m_query = m_searchBar->getString();
+    m_page = 0;
+    showLoading();
+    loadList();
+}
+
+void DVSListLayer::loadList(int apiPage) {
+    if (apiPage == 1) {
+        m_loadingList = true;
+        m_listFailed = false;
+        m_levelsCache.clear();
+        m_searchResults.clear();
+    }
+    // The compact legacy endpoint only supports PC. Mobile uses paginated list ranks.
+    auto url = m_mobile ? fmt::format("{}/api/v3/levels/?device=Mobile&page={}", BASE_URL, apiPage)
+                        : fmt::format("{}/api/levels/", BASE_URL);
+    if (!m_selectedRegion.empty()) url += (m_mobile ? "&region=" : "?region=") + m_selectedRegion;
 
     auto req = web::WebRequest();
-    m_listener.spawn(req.get(url), [this](web::WebResponse value) {
+    m_listener.spawn(req.get(url), [this, apiPage](web::WebResponse value) {
         if (!value.ok()) {
             failure(value.code());
             return;
         }
 
-        m_levelsCache.clear();
         auto data = value.json().unwrapOr(matjson::Value());
-
-        if (!data.contains("data") || !data["data"]["levels"].isArray()) {
-            failure(204);
-            return;
-        }
-
-        for (const auto& level : data["data"]["levels"]) {
+        if (!data.isObject()) return failure(204);
+        auto const& rows = m_mobile ? data["results"] : data["data"]["levels"];
+        if (!rows.isArray()) return failure(204);
+        for (const auto& level : rows) {
             DVSListLevel newLevel;
             newLevel.id = level["id"].asInt().unwrapOr(0);
-            newLevel.levelID = level["ingame_id"].asInt().unwrapOr(0);
+            newLevel.levelID = level[m_mobile ? "level_id" : "ingame_id"].asInt().unwrapOr(0);
             newLevel.name = level["name"].asString().unwrapOr("");
-            newLevel.placement = level["placement"].asInt().unwrapOr(0);
+            newLevel.placement = level[m_mobile ? "list_rank" : "placement"].asInt().unwrapOr(0);
 
-            if (newLevel.levelID != 0) {
+            if (newLevel.levelID > 0 && newLevel.placement > 0) {
                 m_levelsCache.push_back(newLevel);
             }
         }
-
+        if (m_mobile && data["next"].isString()) {
+            if (!rows.size() || apiPage >= data["count"].asInt().unwrapOr(0)) return failure(204);
+            return loadList(apiPage + 1);
+        }
+        m_loadingList = false;
         populateList(m_query);
     });
 }
@@ -189,7 +260,7 @@ void DVSListLayer::populateList(const std::string& query) {
     m_query = query;
 
     if (m_searchResults.empty()) {
-        loadLevelsFinished(CCArray::create(), "", 0);
+        displayPage(CCArray::create());
     } else {
         auto glm = GameLevelManager::get();
         glm->m_levelManagerDelegate = this;
@@ -205,32 +276,49 @@ void DVSListLayer::populateList(const std::string& query) {
             if (i < end - 1) searchQuery += ",";
         }
         searchObject->m_searchQuery = searchQuery;
-
+        m_pendingPageKey = searchObject->getKey();
         glm->getOnlineLevels(searchObject);
     }
 }
 
 void DVSListLayer::search() {
     auto query = m_searchBar->getString();
-    if (m_query != query) {
-        showLoading();
+    if (m_loadingList) {
+        m_query = query;
+        return;
+    }
+    if (m_listFailed || m_query != query) {
+        m_query = query;
         m_page = 0;
-        populateList(query);
+        showLoading();
+        if (m_listFailed) loadList();
+        else populateList(m_query);
     }
 }
 
-void DVSListLayer::loadLevelsFinished(CCArray* levels, const char*, int) {
+void DVSListLayer::loadLevelsFinished(CCArray* levels, const char* key, int) {
+    // A profile's single-level lookup can finish after the card restores this delegate.
+    if (!key || m_pendingPageKey.empty() || key != m_pendingPageKey) return;
+    m_pendingPageKey.clear();
+    displayPage(levels);
+}
+
+void DVSListLayer::displayPage(CCArray* levels) {
     if (auto listView = m_levelList->m_listView) {
         listView->removeFromParent();
         listView->release();
     }
 
-    auto listView = CustomListView::create(levels, BoomListType::Level, 190.0f, 356.0f);
-    listView->retain();
+    auto listView = new RankedLevels();
+    for (auto const& level : m_levelsCache) listView->places.emplace(level.levelID, level.placement);
+    if (!listView->init(levels, nullptr, 190.f, 356.f, 0, BoomListType::Level, 0.f)) {
+        listView->release();
+        m_levelList->m_listView = nullptr;
+        return failure(500);
+    }
     m_levelList->addChild(listView, 6, 9);
     m_levelList->m_listView = listView;
 
-    m_searchBarMenu->setVisible(true);
     m_levelsCountLabel->setVisible(true);
     m_loadingCircle->setVisible(false);
 
@@ -245,6 +333,8 @@ void DVSListLayer::loadLevelsFinished(CCArray* levels, const char*, int) {
 }
 
 void DVSListLayer::loadLevelsFailed(char const* key) {
+    if (!key || m_pendingPageKey.empty() || key != m_pendingPageKey) return;
+    m_pendingPageKey.clear();
     dv::Message::open(dv::tr("Не удалось загрузить уровни с серверов GD", "Could not load levels from GD servers"));
     m_loadingCircle->setVisible(false);
 }
@@ -258,15 +348,11 @@ void DVSListLayer::page(size_t page) {
 }
 
 void DVSListLayer::setupPageInfo(std::string, const char*) {
-    std::string regionPrefix = "";
-    if (!m_selectedRegion.empty()) {
-        regionPrefix = fmt::format("[{}] ", m_selectedRegion);
-    }
     if (m_searchResults.empty()) {
-        m_levelsCountLabel->setText(regionPrefix + dv::tr("Ничего не найдено", "No results"));
+        m_levelsCountLabel->setText("No results");
     } else {
-        m_levelsCountLabel->setText(fmt::format("{}{}–{} {} {}", regionPrefix, m_page * m_lvlsPerPage + 1,
-            std::min<size_t>(m_searchResults.size(), (m_page + 1) * m_lvlsPerPage), dv::tr("из", "of"), m_searchResults.size()));
+        m_levelsCountLabel->setText(fmt::format("{} TO {} OF {}", m_page * m_lvlsPerPage + 1,
+            std::min<size_t>(m_searchResults.size(), (m_page + 1) * m_lvlsPerPage), m_searchResults.size()));
     }
 }
 
@@ -293,32 +379,22 @@ CCNode* DVSListLayer::createRegionButtonSprite() {
     auto container = CCNode::create();
     container->setContentSize({36.f, 36.f});
 
-    auto circleBg = CCSprite::createWithSpriteFrameName("GJ_colorBtn_001.png");
-    if (!circleBg) {
-        circleBg = CCSprite::create("GJ_button_01.png");
-    }
-    if (circleBg) {
-        circleBg->setScale(0.85f);
-        circleBg->setPosition({18.f, 18.f});
-        container->addChild(circleBg);
-    }
+    auto globe = CCSprite::create("region-world.png"_spr);
+    globe->setScale(36.f / globe->getContentHeight());
+    globe->setPosition({18.f, 18.f});
+    container->addChild(globe);
 
-    if (m_selectedRegion.empty()) {
-        auto globe = CCSprite::createWithSpriteFrameName("geode.loader/globe.png");
-        if (globe) {
-            globe->setScale(22.f / globe->getContentHeight());
-            globe->setPosition({18.f, 18.f});
-            container->addChild(globe);
-        }
-    } else {
-        std::string flagPath = getRegionFlagSprite(m_selectedRegion);
-        if (!flagPath.empty()) {
-            auto flag = CCSprite::create(flagPath.c_str());
-            if (flag) {
-                float targetH = 14.f;
-                flag->setScale(targetH / flag->getContentHeight());
-                flag->setPosition({18.f, 18.f});
-                container->addChild(flag);
+    if (!m_selectedRegion.empty()) {
+        auto path = getRegionFlagSprite(m_selectedRegion);
+        if (!path.empty()) {
+            if (auto flag = CCSprite::create(path.c_str())) {
+                // Cover the globe and arrows without replacing the outer rim.
+                auto face = CCSprite::create("region-inlay.png"_spr);
+                face->setScale(36.f / face->getContentHeight());
+                face->setPosition({18.f, 18.f});
+                container->addChild(face);
+                flag->setScale(std::min(18.f / flag->getContentWidth(), 12.f / flag->getContentHeight()));
+                addRegionFlag(container, flag, {18.f, 18.f});
             }
         }
     }
@@ -327,10 +403,10 @@ CCNode* DVSListLayer::createRegionButtonSprite() {
 }
 
 void DVSListLayer::showLoading() {
+    m_pendingPageKey.clear();
     m_pageLabel->setString(fmt::to_string(m_page + 1).c_str());
     m_loadingCircle->setVisible(true);
     if (auto listView = m_levelList->m_listView) listView->setVisible(false);
-    m_searchBarMenu->setVisible(false);
     m_levelsCountLabel->setVisible(false);
     m_leftButton->setVisible(false);
     m_rightButton->setVisible(false);
@@ -338,6 +414,9 @@ void DVSListLayer::showLoading() {
 }
 
 void DVSListLayer::failure(int code) {
+    m_loadingList = false;
+    m_listFailed = true;
+    m_levelsCache.clear();
     dv::Message::open(fmt::format("{} ({})", dv::tr("Нет связи с листом DV", "Could not connect to DV Demonlist"), code));
     m_loadingCircle->setVisible(false);
 }

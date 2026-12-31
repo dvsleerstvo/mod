@@ -15,8 +15,7 @@ public:
 protected:
     std::string m_currentRegion;
     std::function<void(const std::string&)> m_onSelect;
-    ScrollLayer* m_scrollLayer = nullptr;
 
     bool init(const std::string& currentRegion, std::function<void(const std::string&)> onSelect);
-    void createRegionCell(const std::string& code, const std::string& name, const std::string& flagSprite);
+    void createRegionCell(CCMenu* menu, const DVRegionInfo& region, CCPoint position, float width);
 };

@@ -37,6 +37,15 @@ inline std::string getRegionFlagSprite(const std::string& regionCode) {
     return "";
 }
 
+inline void addRegionFlag(CCNode* parent, CCSprite* flag, CCPoint center) {
+    auto border = CCLayerColor::create({0, 0, 0, 255},
+        flag->getScaledContentWidth() + 2.f, flag->getScaledContentHeight() + 2.f);
+    border->setPosition(center - border->getContentSize() / 2);
+    flag->setPosition(center);
+    parent->addChild(border);
+    parent->addChild(flag);
+}
+
 struct DVRegionInfo {
     std::string code;
     std::string name;
@@ -82,7 +91,7 @@ public:
     static DVSListLayer* create();
     static cocos2d::CCScene* scene();
 
-    void loadList();
+    void loadList(int apiPage = 1);
     void keyDown(cocos2d::enumKeyCodes, double d) override;
     void keyBackClicked() override;
 
@@ -93,6 +102,8 @@ protected:
     GJListLayer* m_levelList;
     cocos2d::CCMenu* m_searchBarMenu;
     geode::TextInput* m_searchBar;
+    ButtonSprite *m_pc = nullptr, *m_phone = nullptr;
+    bool m_mobile = false, m_loadingList = false, m_listFailed = false;
     geode::Label* m_levelsCountLabel;
     cocos2d::CCLabelBMFont* m_pageLabel;
     CCMenuItemSpriteExtra* m_pageButton;
@@ -105,6 +116,7 @@ protected:
     size_t m_page = 0;
     size_t m_lvlsPerPage = 10;
     std::string m_query;
+    std::string m_pendingPageKey;
     std::string m_selectedRegion = "";
     std::vector<int> m_searchResults;
     std::vector<DVSListLevel> m_levelsCache;
@@ -112,7 +124,9 @@ protected:
     bool init() override;
     void failure(int code);
     void populateList(const std::string& query);
+    void displayPage(cocos2d::CCArray* levels);
     void search();
+    void selectDevice(bool mobile);
     void page(size_t page);
     void setupPageInfo(std::string, const char*) override;
     void showLoading();

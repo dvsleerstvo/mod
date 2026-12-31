@@ -1,15 +1,16 @@
 #pragma once
 
 #include <Geode/Geode.hpp>
+#include <Geode/binding/LevelManagerDelegate.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 #include <Geode/utils/web.hpp>
 
 using namespace geode::prelude;
 
-class DVSLevelPopup : public Popup {
+class DVSLevelPopup : public Popup, public LevelManagerDelegate {
 public:
-    static DVSLevelPopup* create(int gdLevelId);
+    static DVSLevelPopup* create(int gdLevelId, bool mobile = false, bool fromProfile = false);
 
 private:
     int m_gdLevelId = 0;
@@ -29,7 +30,16 @@ private:
     ButtonSprite* m_pcTab = nullptr;
     ButtonSprite* m_mobileTab = nullptr;
 
-    bool init(int gdLevelId);
+    CCMenuItemSpriteExtra* m_openLevel = nullptr;
+    LevelManagerDelegate* m_previousDelegate = nullptr;
+    std::string m_searchKey;
+    bool init(int gdLevelId, bool fromProfile);
+    void openLevel();
+    void endLookup();
+    void lookupTimedOut(float);
+    void onExit() override;
+    void loadLevelsFinished(CCArray* levels, const char* key, int type) override;
+    void loadLevelsFailed(const char* key, int type) override;
     ButtonSprite* makeTab(bool mobile);
     void loadLevelData();
     void updateUI(const matjson::Value& data);
