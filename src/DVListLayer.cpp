@@ -20,10 +20,18 @@ namespace {
             auto it = places.find(level->m_levelID.value());
             if (it == places.end()) return;
             auto rank = CCLabelBMFont::create(std::to_string(it->second).c_str(), "goldFont.fnt");
-            rank->setID("dvs-list-rank");
             rank->setScale(.58f);
-            rank->setPosition({314, 74});
-            cell->addChild(rank, 5);
+            auto cup = CCSprite::create("top.png"_spr);
+            cup->setScale(16.f / cup->getContentHeight());
+            auto badge = CCNode::create();
+            badge->setID("dvs-list-rank");
+            badge->setPosition({314, 74});
+            constexpr float gap = 3.f;
+            cup->setPosition({-(rank->getScaledContentWidth() + gap) / 2, 0});
+            rank->setPosition({(cup->getScaledContentWidth() + gap) / 2, 0});
+            badge->addChild(cup);
+            badge->addChild(rank);
+            cell->addChild(badge, 5);
         }
     };
 }
@@ -379,24 +387,21 @@ CCNode* DVSListLayer::createRegionButtonSprite() {
     auto container = CCNode::create();
     container->setContentSize({36.f, 36.f});
 
-    auto globe = CCSprite::create("region-world.png"_spr);
-    globe->setScale(36.f / globe->getContentHeight());
-    globe->setPosition({18.f, 18.f});
-    container->addChild(globe);
+    auto base = CircleButtonSprite::create(CCNode::create(), CircleBaseColor::Green);
+    base->setScale(.8f);
+    base->setPosition({18.f, 18.f});
+    container->addChild(base);
 
-    if (!m_selectedRegion.empty()) {
-        auto path = getRegionFlagSprite(m_selectedRegion);
-        if (!path.empty()) {
-            if (auto flag = CCSprite::create(path.c_str())) {
-                // Cover the globe and arrows without replacing the outer rim.
-                auto face = CCSprite::create("region-inlay.png"_spr);
-                face->setScale(36.f / face->getContentHeight());
-                face->setPosition({18.f, 18.f});
-                container->addChild(face);
-                flag->setScale(std::min(18.f / flag->getContentWidth(), 12.f / flag->getContentHeight()));
-                addRegionFlag(container, flag, {18.f, 18.f});
-            }
-        }
+    auto path = getRegionFlagSprite(m_selectedRegion);
+    auto flag = path.empty() ? nullptr : CCSprite::create(path.c_str());
+    if (flag) {
+        flag->setScale(std::min(18.f / flag->getContentWidth(), 12.f / flag->getContentHeight()));
+        addRegionFlag(container, flag, {18.f, 18.f});
+    } else {
+        auto globe = CCSprite::create("region-globe.png"_spr);
+        globe->setScale(24.f / globe->getContentHeight());
+        globe->setPosition({18.f, 18.f});
+        container->addChild(globe);
     }
 
     return container;

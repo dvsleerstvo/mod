@@ -25,7 +25,7 @@
 	"resources": {
 		"sprites": [
 			"resources/Flag_*.png",
-			"resources/region-inlay.png",
+			"resources/region-globe.png",
 			"resources/region-cell-*.png",
 			"resources/region-world.png",
 			"resources/top.png"
